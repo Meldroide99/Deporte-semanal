@@ -87,6 +87,12 @@ main { max-width: 560px; margin: 0 auto; padding: 14px 12px; display: grid; gap:
   transition: background .25s var(--curva), color .25s var(--curva), transform .15s var(--curva);
 }
 .chip:active { transform: scale(.96); }
+.chips.banderas { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.chip.cia {
+  min-width: 0; height: auto; padding: 5px 4px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.chip.cia img { width: 100%; max-width: 48px; aspect-ratio: 3 / 2; height: auto; border-radius: 4px; object-fit: cover; box-shadow: 0 0 0 1px var(--borde); }
+.chip.cia span { font-size: 12px; line-height: 1; }
 .chip[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); border-color: transparent; }
 
 .rejilla {

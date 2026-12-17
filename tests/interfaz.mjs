@@ -46,7 +46,9 @@ try {
   // 1. Compañía A pide con ciclo
   let p = await pagina();
   await p.getByText("Plazo abierto").waitFor();
-  await p.getByRole("button", { name: "A", exact: true }).click();
+  const banderas = await p.$$eval("#cias img", (l) => l.map((i) => i.complete && i.naturalWidth > 0));
+  assert.deepEqual(banderas, [true, true, true, true, true, true], "banderas cargadas");
+  await p.getByRole("button", { name: "Compañía A", exact: true }).click();
   assert.ok(await p.locator("#bloque-ciclo").isVisible());
   assert.ok(await p.locator("#enviar").isDisabled(), "sin ciclo no envía");
   await p.getByRole("button", { name: "Training" }).click();
@@ -59,7 +61,7 @@ try {
   await p.getByText("Petición enviada").waitFor();
   assert.deepEqual(gs.get("GT-A").peticion.ventanas, ["L-MAN", "L-FIN", "M-TAR"]);
   assert.equal(gs.get("GT-A").peticion.ciclo, "TRAINING");
-  ok("GT-A envía 3 ventanas con ciclo y marca la 2ª del lunes");
+  ok("6 banderas cargadas; GT-A envía 3 ventanas con ciclo y marca la 2ª del lunes");
 
   // 2. Sin horizontal scroll en móvil
   const ancho = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);

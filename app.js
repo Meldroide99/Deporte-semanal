@@ -67,7 +67,16 @@
 
   function pintarUnidad() {
     const cias = $("cias"), otras = $("otras"), ciclos = $("ciclos");
-    cias.replaceChildren(...R.CIAS_GT.map((c) => chip(c, est.unidad === "GT" && est.cia === c, () => elegirUnidad("GT", c))));
+    cias.replaceChildren(...R.CIAS_GT.map((c) => {
+      const b = chip("", est.unidad === "GT" && est.cia === c, () => elegirUnidad("GT", c));
+      b.classList.add("cia");
+      b.setAttribute("aria-label", "Compañía " + c);
+      const img = document.createElement("img");
+      img.src = "img/banderas/" + c + ".webp"; img.alt = ""; img.width = 48; img.height = 32;
+      const t = document.createElement("span"); t.textContent = c;
+      b.append(img, t);
+      return b;
+    }));
     otras.replaceChildren(...["CAB", "ART"].map((u) => chip(u, est.unidad === u, () => elegirUnidad(u, ""))));
     $("bloque-ciclo").hidden = est.unidad !== "GT";
     ciclos.replaceChildren(...R.CICLOS.map((c) => chip(R.CICLOS_LARGO[c], est.ciclo === c, () => {
