@@ -191,3 +191,25 @@ test("servidor: cerrar el plazo asigna; Balú decide el empate; la web lo ve", (
   s.editar("Control", 2, 2, false);
   assert.equal(s.get("").asignacion["L-MAN"], "B");
 });
+
+test("histórico: cada semana cerrada queda en Archivo y se puede consultar", () => {
+  const s = crearServidor(GS);
+  s.control("51", true);
+  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.editar("Control", 2, 2, false);
+  const fila = s.hojas["Asignación"].getRange(4, 1, 17, 9).getValues().findIndex((f) => f[0] === "L-MAN") + 4;
+  s.editar("Asignación", fila, 9, "A");
+  s.control("52", true);
+  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  s.editar("Control", 2, 2, false);
+  s.editar("Control", 2, 2, false); // reasignar no duplica
+  s.control("53", true);
+  const r = s.get("", "51");
+  assert.deepEqual(r.semanas, ["52", "51"]);
+  assert.equal(r.asignacion, null, "semana 53 abierta: sin resultado actual");
+  assert.equal(r.historico.asignacion["L-MAN"], "A", "la decisión de Balú queda archivada");
+  assert.equal(s.get("", "52").historico.asignacion["M-FIN"], "CAB");
+  assert.equal(s.hojas.Archivo.getLastRow() - 1, 34, "17 casillas por semana, sin duplicar");
+  assert.equal(s.get("", "40").historico.asignacion, null);
+});

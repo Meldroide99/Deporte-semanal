@@ -62,7 +62,8 @@ export function crearServidor(ruta) {
   return {
     hojas,
     control(semana, abierto) { hojas.Control.getRange("B1").setValue(semana); hojas.Control.getRange("B2").setValue(abierto); },
-    get(clave) { return JSON.parse(ctx.doGet({ parameter: clave ? { clave } : {} }).texto); },
+    get(clave, semana) { const q = {}; if (clave) q.clave = clave; if (semana) q.semana = semana; return JSON.parse(ctx.doGet({ parameter: q }).texto); },
+    getQuery(q) { return JSON.parse(ctx.doGet({ parameter: q }).texto); },
     post(datos) { return JSON.parse(ctx.doPost({ postData: { contents: typeof datos === "string" ? datos : JSON.stringify(datos) } }).texto); },
     editar(hoja, f, c, valor) { const r = hojas[hoja].getRange(f, c); r.setValue(valor); ctx.onEdit({ range: r }); },
     filas(n) { return hojas[n].getRange(2, 1, Math.max(hojas[n].getLastRow() - 1, 0), 7).getValues(); },

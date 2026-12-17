@@ -40,7 +40,9 @@ Al cerrar, la Hoja asigna sola y rellena dos pestañas:
 
 - **Rejilla**: la semana con el estilo del modelo base. **Archivo → Descargar → Microsoft Excel** o **PDF** (horizontal, ajustar a la página).
 
-La web muestra la asignación a todos. Menú **Deporte → Asignar ahora** repite la asignación y conserva tus decisiones.
+- **Archivo**: el resultado final de cada semana (con tus decisiones). No se borra nunca.
+
+La web muestra la asignación a todos, con un selector para ver semanas pasadas. Menú **Deporte → Asignar ahora** repite la asignación y conserva tus decisiones.
 
 ## Archivos
 

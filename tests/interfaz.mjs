@@ -34,7 +34,7 @@ async function pagina() {
   await p.route("**/config.js*", (r) => r.fulfill({ contentType: "text/javascript", body: `window.API_URL=${JSON.stringify(API)};` }));
   await p.route(API + "**", async (r) => {
     const q = r.request();
-    const cuerpo = q.method() === "POST" ? gs.post(q.postData()) : gs.get(new URL(q.url()).searchParams.get("clave") || "");
+    const cuerpo = q.method() === "POST" ? gs.post(q.postData()) : gs.getQuery(Object.fromEntries(new URL(q.url()).searchParams));
     await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(cuerpo) });
   });
   await p.goto(BASE);
@@ -119,6 +119,24 @@ try {
   assert.ok(await p.locator("#asig").isVisible());
   await p.emulateMedia({ media: "screen" });
   ok("asignación visible tras cerrar: casillas propias marcadas, banderas y uso libre");
+
+  // 6b. Semana nueva: el resultado anterior sigue en el histórico
+  gs.control("23-29 dic", true);
+  await p.reload();
+  await p.getByText("Plazo abierto").waitFor();
+  await p.locator("#bloque-asig").waitFor();
+  assert.equal(await p.locator("#t-asig").textContent(), "Asignación · semana 16-22 dic");
+  await p.locator('#asig [aria-label^="Lunes, mañana"] img').waitFor({ timeout: 5000 });
+  gs.post({ accion: "guardar", unidad: "ART", ventanas: ["L-FIN"] });
+  gs.editar("Control", 2, 2, false);
+  await p.reload();
+  await p.locator("#sel-semana").waitFor();
+  assert.equal(await p.locator("#sel-semana option").count(), 2);
+  await p.selectOption("#sel-semana", "16-22 dic");
+  await p.locator('#asig [aria-label^="Lunes, mañana"] img').waitFor();
+  await p.selectOption("#sel-semana", "23-29 dic");
+  await p.waitForFunction(() => !document.querySelector('#asig [aria-label^="Lunes, mañana"] img'));
+  ok("histórico: semana anterior visible y selector entre semanas");
   await p.screenshot({ path: "/tmp/web-cerrada.png" });
 
   // 7. Tema claro

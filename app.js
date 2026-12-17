@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -13,12 +13,15 @@
     escribir(d) { localStorage.setItem("deporte-prueba", JSON.stringify(d)); },
   };
 
-  async function consultar(clave) {
+  async function consultar(clave, semana) {
     if (PRUEBA) {
       const d = almacen.leer();
-      return { ok: true, semana: "Prueba", abierto: true, peticion: clave ? d[clave] || null : null };
+      return { ok: true, semana: "Prueba", abierto: true, peticion: clave ? d[clave] || null : null, semanas: [] };
     }
-    const r = await fetch(URL_API + (clave ? "?clave=" + encodeURIComponent(clave) : ""), { cache: "no-store" });
+    const q = [];
+    if (clave) q.push("clave=" + encodeURIComponent(clave));
+    if (semana) q.push("semana=" + encodeURIComponent(semana));
+    const r = await fetch(URL_API + (q.length ? "?" + q.join("&") : ""), { cache: "no-store" });
     return r.json();
   }
 
@@ -152,11 +155,25 @@
     return f;
   }
 
+  function pintarSelector() {
+    const sel = $("sel-semana");
+    const lista = [];
+    if (est.asignacion) lista.push(est.semana);
+    for (const s of est.semanas) if (!lista.includes(s)) lista.push(s);
+    sel.hidden = lista.length < 2;
+    const actual = est.vista ? est.vista.semana : est.asignacion ? est.semana : lista[0] || "";
+    sel.replaceChildren(...lista.map((s) => { const o = document.createElement("option"); o.value = s; o.textContent = "Semana " + s; o.selected = s === actual; return o; }));
+    return lista.length > 0;
+  }
+
   function pintarAsignacion() {
-    const a = est.asignacion;
-    $("bloque-asig").hidden = !a;
-    if (!a) return;
-    $("t-asig").textContent = "Asignación · semana " + est.semana;
+    const hay = pintarSelector();
+    const vista = est.vista || (est.asignacion ? { semana: est.semana, asignacion: est.asignacion } : null);
+    $("bloque-asig").hidden = !hay;
+    if (!hay) return;
+    if (!vista) { verSemana(est.semanas[0]); return; }
+    const a = vista.asignacion || {};
+    $("t-asig").textContent = $("sel-semana").hidden ? "Asignación · semana " + vista.semana : "Asignación";
     const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
     const g = $("asig");
     const nodos = [];
@@ -191,6 +208,18 @@
     });
     g.replaceChildren(...nodos);
   }
+
+  async function verSemana(semana) {
+    if (!semana || (est.vista && est.vista.semana === semana)) return;
+    if (semana === est.semana && est.asignacion) { est.vista = null; pintarAsignacion(); return; }
+    try {
+      const r = await consultar("", semana);
+      est.semanas = r.semanas || est.semanas;
+      est.vista = r.historico && r.historico.asignacion ? r.historico : { semana, asignacion: {} };
+    } catch (e) { avisar("Sin conexión"); return; }
+    pintarAsignacion();
+  }
+  $("sel-semana").onchange = (ev) => verSemana(ev.target.value);
 
   function igual(a, b) { return a.length === b.length && a.every((x, i) => x === b[i]); }
 
@@ -237,6 +266,7 @@
     est.abierto = !!r.abierto && !!r.semana;
     est.guardada = r.peticion || null;
     est.asignacion = r.asignacion || null;
+    est.semanas = r.semanas || [];
     est.sel = est.guardada ? est.guardada.ventanas.slice() : [];
     if (est.guardada && est.guardada.ciclo) est.ciclo = est.guardada.ciclo;
   }

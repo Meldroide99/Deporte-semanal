@@ -235,7 +235,9 @@ function doGet(e) {
     peticion = aPeticion_(buscarFila_(hoja, ctl.semana, clave).datos);
   }
   const asignacion = !ctl.abierto && ctl.semana ? leerAsignacion_(ctl.semana) : null;
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion });
+  const ver = (e && e.parameter && e.parameter.semana) || "";
+  const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
+  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion, semanas: semanasArchivadas_(), historico });
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -287,7 +289,7 @@ function onEdit(e) {
   if (!e || !e.range) return;
   const hoja = e.range.getSheet().getName();
   if (hoja === HOJA_CONTROL && e.range.getA1Notation() === "B2" && e.range.getValue() !== true) asignarAhora();
-  else if (hoja === HOJA_ASIGNACION && e.range.getColumn() === COL_DECISION) { escribirConteo_(); escribirRejilla_(); }
+  else if (hoja === HOJA_ASIGNACION && e.range.getColumn() === COL_DECISION) { escribirConteo_(); escribirRejilla_(); archivar_(); }
 }
 
 function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
@@ -356,6 +358,7 @@ function asignarAhora() {
   });
   escribirConteo_();
   escribirRejilla_();
+  archivar_();
 }
 
 function escribirConteo_() {
@@ -449,4 +452,53 @@ function escribirRejilla_() {
   h.getRange(ley, 1).setValue("Leyenda").setFontWeight("bold");
   const items = [["GT", "Letra = compañía de GT"], ["CAB", "CAB"], ["ART", "ART"], ["EMPATE", "Empate: decide Balú en «Asignación»"], ["LOTE", "Uso libre, salvo petición"], ["LIBRE", "Uso libre"]];
   items.forEach(([k, t], n) => { h.getRange(ley + 1 + n, 1).setBackground(COLOR[k]); h.getRange(ley + 1 + n, 2).setValue(t).setFontColor("#333333"); });
+}
+
+/* ---------- Histórico: pestaña «Archivo» ---------- */
+const HOJA_ARCHIVO = "Archivo";
+const CAB_ARCHIVO = ["Semana", "Casilla", "Final", "Resultado", "Motivo", "Pedida por", "Decisión de Balú", "Guardado"];
+
+/** Copia la asignación de la semana actual al Archivo (sustituye la copia anterior de esa semana). */
+function archivar_() {
+  const ctl = leerControl_();
+  const libro = SpreadsheetApp.getActive();
+  const asig = libro.getSheetByName(HOJA_ASIGNACION);
+  if (!ctl.semana || !asig || String(asig.getRange("B1").getValue()) !== ctl.semana) return;
+  const final = leerAsignacion_(ctl.semana) || {};
+  let h = libro.getSheetByName(HOJA_ARCHIVO);
+  if (!h) {
+    h = libro.insertSheet(HOJA_ARCHIVO);
+    h.getRange(1, 1, 1, CAB_ARCHIVO.length).setValues([CAB_ARCHIVO]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
+    h.setFrozenRows(1);
+  }
+  for (let f = h.getLastRow(); f >= 2; f--) if (String(h.getRange(f, 1).getValue()) === ctl.semana) h.deleteRow(f);
+  const n = asig.getLastRow();
+  if (n < 4) return;
+  const ahora = new Date();
+  const filas = asig.getRange(4, 1, n - 3, CAB_ASIGNACION.length).getValues().map((f) =>
+    [ctl.semana, String(f[0]), final[String(f[0])] || "", f[5], f[6], f[7], f[COL_DECISION - 1], ahora]);
+  h.getRange(h.getLastRow() + 1, 1, filas.length, CAB_ARCHIVO.length).setValues(filas);
+}
+
+/** Semanas archivadas, de la más reciente a la más antigua. */
+function semanasArchivadas_() {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ARCHIVO);
+  if (!h || h.getLastRow() < 2) return [];
+  const vistas = [];
+  for (const f of h.getRange(2, 1, h.getLastRow() - 1, 1).getValues()) {
+    const s = String(f[0]);
+    if (s && vistas.indexOf(s) < 0) vistas.push(s);
+  }
+  return vistas.reverse();
+}
+
+function leerArchivo_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ARCHIVO);
+  if (!h || h.getLastRow() < 2) return null;
+  const res = {};
+  let hay = false;
+  for (const f of h.getRange(2, 1, h.getLastRow() - 1, 3).getValues()) {
+    if (String(f[0]) === semana) { res[String(f[1])] = String(f[2]); hay = true; }
+  }
+  return hay ? res : null;
 }
