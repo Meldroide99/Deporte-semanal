@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1a2a">
+  <title>Deporte semanal · Peticiones</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header class="vidrio cabecera">
+    <h1>Deporte semanal</h1>
+    <div class="estado">
+      <span id="semana" class="pildora">—</span>
+      <span id="plazo" class="pildora">—</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="vidrio tarjeta" aria-labelledby="t-unidad">
+      <h2 id="t-unidad">Unidad</h2>
+      <div class="grupo">
+        <span class="etq">GT</span>
+        <div class="chips" id="cias"></div>
+      </div>
+      <div class="grupo">
+        <span class="etq"></span>
+        <div class="chips" id="otras"></div>
+      </div>
+      <div class="grupo" id="bloque-ciclo" hidden>
+        <span class="etq">Ciclo</span>
+        <div class="chips" id="ciclos"></div>
+      </div>
+    </section>
+
+    <section class="vidrio tarjeta" aria-labelledby="t-ventanas" id="bloque-ventanas" hidden>
+      <h2 id="t-ventanas">Ventanas</h2>
+      <div class="rejilla" id="rejilla" role="grid"></div>
+      <div class="leyenda">
+        <span><i class="m m-sel"></i>Pedida</span>
+        <span><i class="m m-fija"></i>Fija</span>
+        <span><i class="m m-libre"></i>Uso libre</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="vidrio barra" id="barra" hidden>
+    <span id="resumen"></span>
+    <div class="acciones">
+      <button id="borrar" class="boton secundario" hidden>Borrar</button>
+      <button id="enviar" class="boton">Enviar</button>
+    </div>
+  </footer>
+
+  <div id="aviso" class="vidrio aviso" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="reglas.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

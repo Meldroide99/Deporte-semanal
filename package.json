@@ -1,0 +1,9 @@
+{
+  "name": "deporte-semanal",
+  "private": true,
+  "scripts": {
+    "generar": "node herramientas/generar-gs.mjs",
+    "test": "node --test tests/pruebas.mjs",
+    "test:web": "node tests/interfaz.mjs"
+  }
+}

@@ -1,0 +1,99 @@
+// Pruebas automáticas: reglas, archivo de Google y servidor simulado. Ejecutar: node --test tests/
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { generar } from "../herramientas/generar-gs.mjs";
+import { crearServidor } from "./simulador-google.mjs";
+
+const R = createRequire(import.meta.url)("../reglas.js");
+const GS = new URL("../apps-script/Codigo.gs", import.meta.url).pathname;
+
+test("la semana tiene 6 mañanas de GT, 11 lotes y la tarde del sábado libre", () => {
+  const s = R.semana();
+  assert.equal(s.filter((c) => c.tipo === "MAN").length, 6);
+  assert.equal(s.filter((c) => c.tipo === "LOTE").length, 11);
+  assert.deepEqual(s.filter((c) => c.tipo === "LIBRE").map((c) => c.id), ["S-TAR"]);
+});
+
+test("las casillas fijas nunca entran en un lote y cada lote tiene 2 instalaciones", () => {
+  for (const c of R.semana().filter((c) => c.tipo === "LOTE")) {
+    assert.equal(Object.keys(c.fijas).length, 1, c.id);
+    assert.equal(c.inst.length, 2, c.id);
+    for (const i of Object.keys(c.fijas)) assert.ok(!c.inst.includes(i), c.id);
+  }
+});
+
+test("fijas según el modelo base: CAB en final de mañana, ART en tarde", () => {
+  assert.deepEqual(R.casilla("L", "FIN").fijas, { G: "CAB" });
+  assert.deepEqual(R.casilla("X", "FIN").fijas, { N: "CAB" });
+  assert.deepEqual(R.casilla("S", "FIN").fijas, { N: "CAB" });
+  assert.deepEqual(R.casilla("M", "TAR").fijas, { C: "ART" });
+  assert.deepEqual(R.casilla("X", "TAR").fijas, { N: "ART" });
+});
+
+test("GT pide 17 casillas; CAB y ART solo los 11 lotes", () => {
+  const n = (u) => R.semana().filter((c) => R.pedible(u, c)).length;
+  assert.equal(n("GT"), 17);
+  assert.equal(n("CAB"), 11);
+  assert.equal(n("ART"), 11);
+});
+
+test("validar acepta peticiones correctas y rechaza las incorrectas", () => {
+  assert.deepEqual(R.validar({ unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["L-MAN", "L-FIN"] }), []);
+  assert.deepEqual(R.validar({ unidad: "CAB", ventanas: ["M-FIN"] }), []);
+  assert.ok(R.validar({ unidad: "CAB", ventanas: ["L-MAN"] }).length, "CAB no pide mañanas");
+  assert.ok(R.validar({ unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["S-TAR"] }).length, "sábado tarde libre");
+  assert.ok(R.validar({ unidad: "GT", cia: "Z", ciclo: "FTX", ventanas: [] }).length, "compañía falsa");
+  assert.ok(R.validar({ unidad: "GT", cia: "A", ciclo: "", ventanas: [] }).length, "sin ciclo");
+  assert.ok(R.validar({ unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["L-MAN", "L-MAN"] }).length, "repetida");
+  assert.ok(R.validar({ unidad: "ART", ventanas: ["D-MAN"] }).length, "domingo");
+});
+
+test("orden del día: la primera casilla marcada es la 1ª", () => {
+  assert.deepEqual(R.ordenDelDia(["L-TAR", "M-MAN", "L-MAN"]), { "L-TAR": 1, "M-MAN": 1, "L-MAN": 2 });
+});
+
+test("Codigo.gs está al día con reglas.js y servidor.js", () => {
+  assert.equal(readFileSync(GS, "utf8"), generar());
+});
+
+test("servidor: plazo cerrado o semana sin fijar rechaza peticiones", () => {
+  const s = crearServidor(GS);
+  const p = { accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] };
+  assert.equal(s.post(p).error, "Semana sin fijar");
+  s.control("2026-W01", false);
+  assert.equal(s.post(p).error, "Plazo cerrado");
+  assert.equal(s.filas("Peticiones").length, 0);
+});
+
+test("servidor: nueva, modificar, consultar y borrar", () => {
+  const s = crearServidor(GS);
+  s.control("2026-W01", true);
+  let r = s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "MOUT", ventanas: ["L-MAN", "J-TAR"] });
+  assert.ok(r.ok, r.error);
+  r = s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "LFX", ventanas: ["X-MAN"] });
+  assert.ok(r.ok);
+  assert.equal(s.filas("Peticiones").length, 1, "modificar no duplica");
+  const g = s.get("GT-B");
+  assert.deepEqual(g.peticion.ventanas, ["X-MAN"]);
+  assert.equal(g.peticion.ciclo, "LFX");
+  assert.equal(g.abierto, true);
+  s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-TAR"] });
+  assert.equal(s.filas("Peticiones").length, 2);
+  assert.ok(s.post({ accion: "borrar", unidad: "GT", cia: "B", ciclo: "LFX", ventanas: [] }).ok);
+  assert.equal(s.get("GT-B").peticion, null);
+  assert.equal(s.filas("Peticiones").length, 1);
+  assert.equal(s.hojas.Historial.getLastRow() - 1, 4, "historial guarda todo");
+});
+
+test("servidor: cada semana va aparte y se rechazan datos malos", () => {
+  const s = crearServidor(GS);
+  s.control("2026-W01", true);
+  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  s.control("2026-W02", true);
+  assert.equal(s.get("CAB").peticion, null);
+  assert.ok(!s.post({ accion: "guardar", unidad: "CAB", ventanas: ["L-MAN"] }).ok);
+  assert.ok(!s.post("esto no es json").ok);
+  assert.equal(s.filas("Peticiones").length, 1);
+});

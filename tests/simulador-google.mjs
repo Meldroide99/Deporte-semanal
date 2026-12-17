@@ -1,0 +1,60 @@
+// Simulador mínimo de Google Sheets + Apps Script para probar apps-script/Codigo.gs sin Google.
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+function a1(ref) {
+  const m = ref.match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/);
+  const col = (s) => s.split("").reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+  const f1 = +m[2], c1 = col(m[1]);
+  const f2 = m[3] ? +m[4] : f1, c2 = m[3] ? col(m[3]) : c1;
+  return [f1, c1, f2 - f1 + 1, c2 - c1 + 1];
+}
+
+class Hoja {
+  constructor(nombre) { this.nombre = nombre; this.celdas = []; }
+  _get(f, c) { return (this.celdas[f - 1] || [])[c - 1] ?? ""; }
+  _set(f, c, v) { while (this.celdas.length < f) this.celdas.push([]); this.celdas[f - 1][c - 1] = v; }
+  getLastRow() { let n = this.celdas.length; while (n > 0 && this.celdas[n - 1].every((v) => v === "" || v == null)) n--; return n; }
+  getRange(f, c, nf = 1, nc = 1) {
+    if (typeof f === "string") [f, c, nf, nc] = a1(f);
+    const h = this, rng = {
+      getValues: () => Array.from({ length: nf }, (_, i) => Array.from({ length: nc }, (_, j) => h._get(f + i, c + j))),
+      getValue: () => h._get(f, c),
+      getDisplayValue: () => String(h._get(f, c) ?? ""),
+      setValues: (v) => { v.forEach((fila, i) => fila.forEach((x, j) => h._set(f + i, c + j, x))); return rng; },
+      setValue: (x) => { h._set(f, c, x); return rng; },
+      insertCheckboxes: () => rng, setFontWeight: () => rng, setBackground: () => rng, setFontColor: () => rng,
+    };
+    return rng;
+  }
+  appendRow(fila) { this.celdas.splice(this.getLastRow(), 0, fila.slice()); }
+  deleteRow(f) { this.celdas.splice(f - 1, 1); }
+  setFrozenRows() {} setColumnWidth() {}
+}
+
+export function crearServidor(ruta) {
+  const hojas = {};
+  const libro = {
+    getSheetByName: (n) => hojas[n] || null,
+    insertSheet: (n) => (hojas[n] = new Hoja(n)),
+  };
+  const ctx = {
+    SpreadsheetApp: { getActive: () => libro },
+    ContentService: {
+      MimeType: { JSON: "json" },
+      createTextOutput: (t) => ({ texto: t, setMimeType() { return this; } }),
+    },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Date, JSON, console,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(ruta, "utf8"), ctx);
+  ctx.preparar();
+  return {
+    hojas,
+    control(semana, abierto) { hojas.Control.getRange("B1").setValue(semana); hojas.Control.getRange("B2").setValue(abierto); },
+    get(clave) { return JSON.parse(ctx.doGet({ parameter: clave ? { clave } : {} }).texto); },
+    post(datos) { return JSON.parse(ctx.doPost({ postData: { contents: typeof datos === "string" ? datos : JSON.stringify(datos) } }).texto); },
+    filas(n) { return hojas[n].getRange(2, 1, Math.max(hojas[n].getLastRow() - 1, 0), 7).getValues(); },
+  };
+}
