@@ -156,6 +156,7 @@
   }
 
   function pintarEstado() {
+    if (!est.cargado) return;
     $("semana").textContent = est.semana ? "Semana " + est.semana : "Semana sin fijar";
     $("semana").classList.toggle("prueba", PRUEBA);
     const p = $("plazo");
@@ -176,6 +177,7 @@
   }
 
   function aplicar(r) {
+    est.cargado = true;
     est.semana = r.semana || "";
     est.abierto = !!r.abierto && !!r.semana;
     est.guardada = r.peticion || null;
@@ -233,6 +235,7 @@
   (async function iniciar() {
     let previa = {};
     try { previa = JSON.parse(localStorage.getItem("deporte-unidad") || "{}"); } catch (e) { /* nada */ }
+    pintar();
     try { aplicar(await consultar("")); } catch (e) { avisar("Sin conexión"); }
     if (previa.unidad) {
       est.ciclo = previa.ciclo || "";
