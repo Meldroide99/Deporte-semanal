@@ -156,41 +156,40 @@
     const a = est.asignacion;
     $("bloque-asig").hidden = !a;
     if (!a) return;
+    $("t-asig").textContent = "Asignación · semana " + est.semana;
     const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
-    const nodos = [document.createElement("span")];
-    for (const d of R.DIAS) {
-      const s = document.createElement("span");
-      s.className = "dia"; s.textContent = d;
-      nodos.push(s);
-    }
-    for (const v of R.VENTANAS) {
-      const e = document.createElement("span");
-      e.className = "ven";
-      e.innerHTML = "<b>" + v.nombre + "</b>" + v.horas;
-      nodos.push(e);
-      for (const d of R.DIAS) {
-        const c = R.casilla(d, v.id);
-        const b = document.createElement("div");
-        b.className = "celda res";
-        b.dataset.id = c.id;
-        const r = a[c.id];
-        const nombre = R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase() + ": ";
-        if (c.tipo === "LIBRE" || !r) {
-          b.classList.add("libre"); b.textContent = "Libre";
-          b.setAttribute("aria-label", nombre + "uso libre");
-        } else if (r === "EMPATE") {
-          b.classList.add("empate"); b.textContent = "…";
-          b.setAttribute("aria-label", nombre + "pendiente de decisión");
-        } else {
-          const clave = r === "CAB" || r === "ART" ? r : "GT-" + r;
-          b.appendChild(etiquetaUnidad(clave));
-          if (clave === mia) b.classList.add("mia");
-          b.setAttribute("aria-label", nombre + (clave.indexOf("GT-") === 0 ? "compañía " + r : r));
-        }
-        nodos.push(b);
-      }
-    }
-    $("asig").replaceChildren(...nodos);
+    const g = $("asig");
+    const nodos = [];
+    const pon = (el, fila, col, alto) => { el.style.gridRow = fila + " / span " + (alto || 1); el.style.gridColumn = String(col); nodos.push(el); return el; };
+    const span = (cls, txt) => { const e = document.createElement("div"); e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    R.DIAS.forEach((d, k) => pon(span("dia", d), 1, 3 + k));
+    R.VENTANAS.forEach((v, w) => {
+      const top = 2 + w * 3;
+      const ve = pon(span("ven"), top, 1, 3);
+      ve.innerHTML = "<b>" + v.nombre + "</b>" + v.horas;
+      R.INST.forEach((ins, i) => pon(span("ins", ins), top + i, 2));
+      R.DIAS.forEach((d, k) => {
+        const c = R.casilla(d, v.id), col = 3 + k;
+        const etiqueta = (nombre) => R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase() + ", " + nombre;
+        if (c.tipo === "LIBRE") { const e = pon(span("r libre", "Libre"), top, col, 3); e.setAttribute("aria-label", etiqueta("uso libre")); return; }
+        const r = a[c.id] || "";
+        const ganador = r === "" || r === "EMPATE" ? "" : (r === "CAB" || r === "ART" ? r : "GT-" + r);
+        const celdaGanador = (fila, alto, insts) => {
+          const e = pon(span("r"), fila, col, alto);
+          if (r === "") { e.classList.add(c.tipo === "MAN" ? "libre" : "lote"); e.textContent = c.tipo === "MAN" ? "Libre" : ""; }
+          else if (r === "EMPATE") { e.classList.add("empate"); e.textContent = "…"; }
+          else { e.classList.add(ganador.indexOf("GT-") === 0 ? "gt" : ganador); e.appendChild(etiquetaUnidad(ganador)); if (ganador === mia) e.classList.add("mia"); }
+          e.setAttribute("aria-label", etiqueta(insts + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r)));
+        };
+        if (c.tipo === "MAN") { celdaGanador(top, 3, "G, C y N"); return; }
+        R.INST.forEach((ins, i) => {
+          const fija = c.fijas[ins];
+          if (fija) { const e = pon(span("r " + fija, fija), top + i, col); if (fija === mia) e.classList.add("mia"); e.setAttribute("aria-label", etiqueta(ins + ": " + fija)); }
+          else celdaGanador(top + i, 1, ins);
+        });
+      });
+    });
+    g.replaceChildren(...nodos);
   }
 
   function igual(a, b) { return a.length === b.length && a.every((x, i) => x === b[i]); }

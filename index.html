@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f1a2a">
   <title>Deporte semanal · Peticiones</title>
-  <link rel="stylesheet" href="estilo.css?v=202612172117">
+  <link rel="stylesheet" href="estilo.css?v=202612172137">
 </head>
 <body>
   <header class="vidrio cabecera">
@@ -18,12 +18,17 @@
 
   <main>
     <section class="vidrio tarjeta" aria-labelledby="t-asig" id="bloque-asig" hidden>
-      <h2 id="t-asig">Asignación</h2>
-      <div class="rejilla" id="asig"></div>
+      <div class="titulo-asig">
+        <h2 id="t-asig">Asignación</h2>
+        <button type="button" class="boton imprimir" onclick="window.print()">Imprimir · PDF</button>
+      </div>
+      <div class="rejilla-asig" id="asig"></div>
       <div class="leyenda">
-        <span><i class="m m-mia"></i>Tuya</span>
+        <span><i class="m m-gt"></i>GT</span>
+        <span><i class="m m-cab"></i>CAB</span>
+        <span><i class="m m-art"></i>ART</span>
         <span><i class="m m-empate"></i>Pendiente</span>
-        <span><i class="m m-libre"></i>Uso libre</span>
+        <span><i class="m m-lote"></i>Uso libre</span>
       </div>
     </section>
 
@@ -64,8 +69,8 @@
 
   <div id="aviso" class="vidrio aviso" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=202612172117"></script>
-  <script src="reglas.js?v=202612172117"></script>
-  <script src="app.js?v=202612172117"></script>
+  <script src="config.js?v=202612172137"></script>
+  <script src="reglas.js?v=202612172137"></script>
+  <script src="app.js?v=202612172137"></script>
 </body>
 </html>

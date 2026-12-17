@@ -111,9 +111,13 @@ try {
   assert.equal(await p.locator('#rejilla [data-id="J-FIN"]').isDisabled(), true);
   ok("plazo cerrado: se ve la petición y no se puede cambiar");
   await p.locator("#bloque-asig").waitFor();
-  assert.ok(await p.locator('#asig [data-id="X-FIN"].mia').count(), "CAB ve su casilla");
-  assert.ok(await p.locator('#asig [data-id="L-MAN"] img').count(), "bandera de A en lunes mañana");
-  assert.equal(await p.locator('#asig [data-id="V-MAN"]').textContent(), "Libre");
+  assert.ok(await p.locator('#asig .mia').count() >= 6, "CAB ve sus casillas (fijas y lote)");
+  assert.ok(await p.locator('#asig [aria-label^="Lunes, mañana"] img').count(), "bandera de A en lunes mañana");
+  assert.equal(await p.locator('#asig [aria-label^="Viernes, mañana"]').textContent(), "Libre");
+  await p.emulateMedia({ media: "print" });
+  assert.ok(await p.locator("#bloque-ventanas").isHidden(), "al imprimir solo sale la asignación");
+  assert.ok(await p.locator("#asig").isVisible());
+  await p.emulateMedia({ media: "screen" });
   ok("asignación visible tras cerrar: casillas propias marcadas, banderas y uso libre");
   await p.screenshot({ path: "/tmp/web-cerrada.png" });
 
