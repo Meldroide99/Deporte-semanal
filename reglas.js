@@ -85,8 +85,85 @@
     return res;
   }
 
+  /* ---------- Asignación (v2) ---------- */
+  // Orden de ciclos de GT en cada ventana. Final de mañana: Support primero; el resto, iguales.
+  const PRIORIDAD_CICLO = {
+    MAN: ["TRAINING", "FTX", "MOUT", "LFX", "SUPPORT"],
+    FIN: ["SUPPORT"],
+    TAR: ["LFX", "MOUT", "FTX", "TRAINING", "SUPPORT"],
+  };
+  const PASOS = { 1: "GT por ciclo", 2: "CAB", 3: "ART" };
+
+  /** Rango de una petición en una casilla: [paso, subrango]. Menor gana. */
+  function rango(p, ventana, ordenDia) {
+    let paso = p.unidad === "GT" ? 1 : p.unidad === "CAB" ? 2 : 3;
+    let sub = 0;
+    if (p.unidad === "GT") {
+      const lista = PRIORIDAD_CICLO[ventana];
+      const i = lista.indexOf(p.ciclo);
+      sub = i >= 0 ? i : lista.length;
+    }
+    // 2.ª ventana del día o posterior: después de todas las primeras.
+    if (ordenDia > 1) paso += 3;
+    return [paso, sub];
+  }
+
+  function motivo(paso, p) {
+    if (paso > 3) return "2.ª ventana del día (" + PASOS[paso - 3] + ")";
+    if (paso === 1) return "GT, ciclo " + CICLOS_LARGO[p.ciclo];
+    return PASOS[paso];
+  }
+
+  /**
+   * peticiones: [{clave, unidad, cia, ciclo, ventanas}]
+   * Devuelve {casillaId: {estado: "ASIGNADA"|"EMPATE"|"LIBRE", ganador, candidatos, motivo, pedidas}}
+   */
+  function asignar(peticiones) {
+    const res = {};
+    const pedidas = {};
+    for (const p of peticiones) {
+      const orden = ordenDelDia(p.ventanas);
+      for (const id of p.ventanas) {
+        (pedidas[id] = pedidas[id] || []).push({ p, orden: orden[id] });
+      }
+    }
+    for (const c of semana()) {
+      if (c.tipo === "LIBRE") continue;
+      const lista = (pedidas[c.id] || []).map((x) => ({ ...x, r: rango(x.p, c.ventana, x.orden) }));
+      if (!lista.length) { res[c.id] = { estado: "LIBRE", ganador: "", candidatos: [], motivo: "Nadie lo pide", pedidas: [] }; continue; }
+      lista.sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1]);
+      const mejor = lista[0].r;
+      const top = lista.filter((x) => x.r[0] === mejor[0] && x.r[1] === mejor[1]);
+      const pedidasPor = lista.map((x) => x.p.clave);
+      if (top.length === 1) {
+        res[c.id] = { estado: "ASIGNADA", ganador: top[0].p.clave, candidatos: [], motivo: motivo(mejor[0], top[0].p), pedidas: pedidasPor };
+      } else {
+        res[c.id] = { estado: "EMPATE", ganador: "", candidatos: top.map((x) => x.p.clave), motivo: "Empate: " + motivo(mejor[0], top[0].p), pedidas: pedidasPor };
+      }
+    }
+    return res;
+  }
+
+  /** Conteo semanal por unidad. decisiones: {casillaId: clave} elegidas por Balú en empates. */
+  function conteo(peticiones, resultado, decisiones) {
+    decisiones = decisiones || {};
+    return peticiones.map((p) => {
+      const orden = ordenDelDia(p.ventanas);
+      const fila = { clave: p.clave, ciclo: p.ciclo || "", pedidas: p.ventanas.length, primeras: 0, segundas: 0, obtenidas: 0, empates: 0, detalle: [] };
+      for (const id of p.ventanas) {
+        if (orden[id] > 1) fila.segundas++; else fila.primeras++;
+        const r = resultado[id];
+        const final = decisiones[id] || (r && r.ganador) || "";
+        if (final === p.clave) { fila.obtenidas++; fila.detalle.push(id + " ✓"); }
+        else if (r && r.estado === "EMPATE" && !decisiones[id] && r.candidatos.includes(p.clave)) { fila.empates++; fila.detalle.push(id + " ?"); }
+        else fila.detalle.push(id + " ✗");
+      }
+      return fila;
+    });
+  }
+
   const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, VENTANAS, FIJAS, CIAS_GT, CICLOS, CICLOS_LARGO,
-    casilla, semana, clave, pedible, validar, ordenDelDia };
+    PRIORIDAD_CICLO, casilla, semana, clave, pedible, validar, ordenDelDia, rango, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

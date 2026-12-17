@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -137,6 +137,62 @@
     g.replaceChildren(...nodos);
   }
 
+  function etiquetaUnidad(clave) {
+    const f = document.createDocumentFragment();
+    if (clave.indexOf("GT-") === 0) {
+      const cia = clave.slice(3);
+      const img = document.createElement("img");
+      img.src = "img/banderas/" + cia + ".webp"; img.alt = ""; img.className = "bandera";
+      const t = document.createElement("span"); t.textContent = cia;
+      f.append(img, t);
+    } else {
+      const t = document.createElement("span"); t.textContent = clave; t.className = "u-" + clave;
+      f.append(t);
+    }
+    return f;
+  }
+
+  function pintarAsignacion() {
+    const a = est.asignacion;
+    $("bloque-asig").hidden = !a;
+    if (!a) return;
+    const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
+    const nodos = [document.createElement("span")];
+    for (const d of R.DIAS) {
+      const s = document.createElement("span");
+      s.className = "dia"; s.textContent = d;
+      nodos.push(s);
+    }
+    for (const v of R.VENTANAS) {
+      const e = document.createElement("span");
+      e.className = "ven";
+      e.innerHTML = "<b>" + v.nombre + "</b>" + v.horas;
+      nodos.push(e);
+      for (const d of R.DIAS) {
+        const c = R.casilla(d, v.id);
+        const b = document.createElement("div");
+        b.className = "celda res";
+        b.dataset.id = c.id;
+        const r = a[c.id];
+        const nombre = R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase() + ": ";
+        if (c.tipo === "LIBRE" || !r) {
+          b.classList.add("libre"); b.textContent = "Libre";
+          b.setAttribute("aria-label", nombre + "uso libre");
+        } else if (r === "EMPATE") {
+          b.classList.add("empate"); b.textContent = "…";
+          b.setAttribute("aria-label", nombre + "pendiente de decisión");
+        } else {
+          const clave = r === "CAB" || r === "ART" ? r : "GT-" + r;
+          b.appendChild(etiquetaUnidad(clave));
+          if (clave === mia) b.classList.add("mia");
+          b.setAttribute("aria-label", nombre + (clave.indexOf("GT-") === 0 ? "compañía " + r : r));
+        }
+        nodos.push(b);
+      }
+    }
+    $("asig").replaceChildren(...nodos);
+  }
+
   function igual(a, b) { return a.length === b.length && a.every((x, i) => x === b[i]); }
 
   function pintarBarra() {
@@ -165,7 +221,7 @@
   }
 
   function pintar() {
-    pintarEstado(); pintarUnidad();
+    pintarEstado(); pintarUnidad(); pintarAsignacion();
     $("bloque-ventanas").hidden = !est.unidad;
     if (est.unidad) pintarRejilla();
     pintarBarra();
@@ -181,6 +237,7 @@
     est.semana = r.semana || "";
     est.abierto = !!r.abierto && !!r.semana;
     est.guardada = r.peticion || null;
+    est.asignacion = r.asignacion || null;
     est.sel = est.guardada ? est.guardada.ventanas.slice() : [];
     if (est.guardada && est.guardada.ciclo) est.ciclo = est.guardada.ciclo;
   }

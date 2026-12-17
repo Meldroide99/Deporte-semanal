@@ -97,3 +97,84 @@ test("servidor: cada semana va aparte y se rechazan datos malos", () => {
   assert.ok(!s.post("esto no es json").ok);
   assert.equal(s.filas("Peticiones").length, 1);
 });
+
+/* ---------- v2: asignación ---------- */
+const P = (cia, ciclo, ventanas) => ({ clave: cia === "CAB" || cia === "ART" ? cia : "GT-" + cia, unidad: cia === "CAB" || cia === "ART" ? cia : "GT", cia, ciclo, ventanas });
+
+test("asignación: mañana Training gana a FTX; tarde LFX gana a Training", () => {
+  const r = R.asignar([P("A", "FTX", ["L-MAN", "L-TAR"]), P("B", "TRAINING", ["L-MAN"]), P("C", "LFX", ["L-TAR"])]);
+  assert.equal(r["L-MAN"].ganador, "GT-B");
+  assert.equal(r["L-TAR"].ganador, "GT-C");
+});
+
+test("asignación: final de mañana Support primero; el resto empata", () => {
+  let r = R.asignar([P("A", "TRAINING", ["M-FIN"]), P("B", "SUPPORT", ["M-FIN"])]);
+  assert.equal(r["M-FIN"].ganador, "GT-B");
+  r = R.asignar([P("A", "TRAINING", ["M-FIN"]), P("B", "FTX", ["M-FIN"])]);
+  assert.equal(r["M-FIN"].estado, "EMPATE");
+  assert.deepEqual(r["M-FIN"].candidatos.sort(), ["GT-A", "GT-B"]);
+});
+
+test("asignación: GT > CAB > ART; segundas ventanas al final; vacío = uso libre", () => {
+  let r = R.asignar([P("CAB", "", ["J-TAR"]), P("ART", "", ["J-TAR"])]);
+  assert.equal(r["J-TAR"].ganador, "CAB");
+  r = R.asignar([P("ART", "", ["J-TAR"]), P("A", "TRAINING", ["J-MAN", "J-TAR"])]);
+  assert.equal(r["J-TAR"].ganador, "ART", "la 2.ª ventana de GT pierde con la 1.ª de ART");
+  assert.equal(r["J-MAN"].ganador, "GT-A");
+  assert.equal(r["V-MAN"].estado, "LIBRE");
+  assert.equal(r["S-TAR"], undefined, "sábado tarde no se asigna");
+});
+
+test("asignación: mismo ciclo y mismo paso = empate para Balú", () => {
+  const r = R.asignar([P("A", "MOUT", ["X-MAN"]), P("D", "MOUT", ["X-MAN"]), P("E", "LFX", ["X-MAN"])]);
+  assert.equal(r["X-MAN"].estado, "EMPATE");
+  assert.deepEqual(r["X-MAN"].candidatos, ["GT-A", "GT-D"]);
+});
+
+test("asignación: cada casilla tiene un solo ganador y las fijas no se tocan", () => {
+  const cias = ["A", "B", "C", "D", "E", "CSS"];
+  const todas = R.semana().filter((c) => c.tipo !== "LIBRE").map((c) => c.id);
+  const pet = cias.map((c, i) => P(c, R.CICLOS[i % 5], todas.filter((_, j) => (j + i) % 3 === 0)));
+  pet.push(P("CAB", "", todas.filter((id) => !id.endsWith("MAN"))), P("ART", "", todas.filter((id) => id.endsWith("TAR"))));
+  const r = R.asignar(pet);
+  assert.equal(Object.keys(r).length, 17);
+  for (const [id, x] of Object.entries(r)) {
+    if (x.estado === "ASIGNADA") assert.ok(x.ganador && !x.candidatos.length, id);
+    if (x.estado === "EMPATE") assert.ok(!x.ganador && x.candidatos.length > 1, id);
+    if (id.endsWith("MAN")) assert.ok(!["CAB", "ART"].includes(x.ganador), id);
+  }
+  assert.deepEqual(R.casilla("L", "FIN").fijas, { G: "CAB" });
+});
+
+test("conteo: pedidas, 1.ª/2.ª, obtenidas y empates", () => {
+  const pet = [P("A", "MOUT", ["L-MAN", "L-FIN"]), P("B", "MOUT", ["L-MAN"])];
+  const r = R.asignar(pet);
+  let c = R.conteo(pet, r, {});
+  assert.deepEqual([c[0].pedidas, c[0].primeras, c[0].segundas, c[0].obtenidas, c[0].empates], [2, 1, 1, 1, 1]);
+  c = R.conteo(pet, r, { "L-MAN": "GT-B" });
+  assert.deepEqual([c[0].obtenidas, c[1].obtenidas], [1, 1]);
+});
+
+test("servidor: cerrar el plazo asigna; Balú decide el empate; la web lo ve", () => {
+  const s = crearServidor(GS);
+  s.control("2026-W01", true);
+  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  assert.equal(s.get("").asignacion, null, "con plazo abierto no hay asignación");
+  s.editar("Control", 2, 2, false);
+  let a = s.get("").asignacion;
+  assert.equal(a["L-MAN"], "EMPATE");
+  assert.equal(a["M-FIN"], "CAB");
+  assert.equal(a["S-FIN"], "");
+  const filaLMan = s.hojas["Asignación"].getRange(4, 1, 17, 9).getValues().findIndex((f) => f[0] === "L-MAN") + 4;
+  s.editar("Asignación", filaLMan, 9, "B");
+  a = s.get("").asignacion;
+  assert.equal(a["L-MAN"], "B");
+  const conteo = s.hojas.Conteo.getRange(4, 1, 3, 8).getValues();
+  assert.deepEqual(conteo.map((f) => [f[0], f[5]]), [["A", 0], ["B", 1], ["CAB", 1]]);
+  // Reasignar conserva la decisión de Balú
+  s.hojas.Control.getRange("B2").setValue(false);
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["L-MAN"], "B");
+});

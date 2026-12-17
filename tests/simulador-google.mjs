@@ -23,13 +23,16 @@ class Hoja {
       getDisplayValue: () => String(h._get(f, c) ?? ""),
       setValues: (v) => { v.forEach((fila, i) => fila.forEach((x, j) => h._set(f + i, c + j, x))); return rng; },
       setValue: (x) => { h._set(f, c, x); return rng; },
-      insertCheckboxes: () => rng, setFontWeight: () => rng, setBackground: () => rng, setFontColor: () => rng,
+      insertCheckboxes: () => rng, setBackgrounds: () => rng, setDataValidation: () => rng,
+      getSheet: () => h, getA1Notation: () => (c === 2 && f === 2 ? "B2" : "?"), getColumn: () => c, setFontWeight: () => rng, setBackground: () => rng, setFontColor: () => rng,
     };
     return rng;
   }
   appendRow(fila) { this.celdas.splice(this.getLastRow(), 0, fila.slice()); }
   deleteRow(f) { this.celdas.splice(f - 1, 1); }
   setFrozenRows() {} setColumnWidth() {}
+  getName() { return this.nombre; }
+  clear() { this.celdas = []; }
 }
 
 export function crearServidor(ruta) {
@@ -39,7 +42,10 @@ export function crearServidor(ruta) {
     insertSheet: (n) => (hojas[n] = new Hoja(n)),
   };
   const ctx = {
-    SpreadsheetApp: { getActive: () => libro },
+    SpreadsheetApp: {
+      getActive: () => libro,
+      newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }),
+    },
     ContentService: {
       MimeType: { JSON: "json" },
       createTextOutput: (t) => ({ texto: t, setMimeType() { return this; } }),
@@ -55,6 +61,7 @@ export function crearServidor(ruta) {
     control(semana, abierto) { hojas.Control.getRange("B1").setValue(semana); hojas.Control.getRange("B2").setValue(abierto); },
     get(clave) { return JSON.parse(ctx.doGet({ parameter: clave ? { clave } : {} }).texto); },
     post(datos) { return JSON.parse(ctx.doPost({ postData: { contents: typeof datos === "string" ? datos : JSON.stringify(datos) } }).texto); },
+    editar(hoja, f, c, valor) { const r = hojas[hoja].getRange(f, c); r.setValue(valor); ctx.onEdit({ range: r }); },
     filas(n) { return hojas[n].getRange(2, 1, Math.max(hojas[n].getLastRow() - 1, 0), 7).getValues(); },
   };
 }

@@ -52,11 +52,11 @@ try {
   assert.ok(await p.locator("#bloque-ciclo").isVisible());
   assert.ok(await p.locator("#enviar").isDisabled(), "sin ciclo no envía");
   await p.getByRole("button", { name: "Training" }).click();
-  await p.click('[data-id="L-MAN"]');
-  await p.click('[data-id="L-FIN"]');
-  await p.click('[data-id="M-TAR"]');
-  assert.equal(await p.locator('[data-id="L-FIN"] .orden').textContent(), "2ª");
-  assert.equal(await p.locator('[data-id="S-TAR"]').isDisabled(), true);
+  await p.click('#rejilla [data-id="L-MAN"]');
+  await p.click('#rejilla [data-id="L-FIN"]');
+  await p.click('#rejilla [data-id="M-TAR"]');
+  assert.equal(await p.locator('#rejilla [data-id="L-FIN"] .orden').textContent(), "2ª");
+  assert.equal(await p.locator('#rejilla [data-id="S-TAR"]').isDisabled(), true);
   await p.click("#enviar");
   await p.getByText("Petición enviada").waitFor();
   assert.deepEqual(gs.get("GT-A").peticion.ventanas, ["L-MAN", "L-FIN", "M-TAR"]);
@@ -71,8 +71,8 @@ try {
   // 3. Al volver, recupera unidad y petición; modifica
   await p.reload();
   await p.getByText("Enviada").waitFor();
-  assert.equal(await pulsada(p, '[data-id="M-TAR"]'), "true");
-  await p.click('[data-id="M-TAR"]');
+  assert.equal(await pulsada(p, '#rejilla [data-id="M-TAR"]'), "true");
+  await p.click('#rejilla [data-id="M-TAR"]');
   await p.getByRole("button", { name: "Guardar cambios" }).click();
   await p.getByText("Cambios guardados").waitFor();
   assert.deepEqual(gs.get("GT-A").peticion.ventanas, ["L-MAN", "L-FIN"]);
@@ -91,24 +91,30 @@ try {
   // 5. CAB no puede pedir mañanas
   await p.getByRole("button", { name: "CAB" }).click();
   assert.ok(await p.locator("#bloque-ciclo").isHidden());
-  assert.equal(await p.locator('[data-id="L-MAN"]').isDisabled(), true);
-  await p.click('[data-id="X-FIN"]');
+  assert.equal(await p.locator('#rejilla [data-id="L-MAN"]').isDisabled(), true);
+  await p.click('#rejilla [data-id="X-FIN"]');
   await p.click("#enviar");
   await p.getByText("Petición enviada").waitFor();
   assert.deepEqual(gs.get("CAB").peticion.ventanas, ["X-FIN"]);
   ok("CAB pide un lote; mañanas bloqueadas");
   await p.screenshot({ path: "/tmp/web-abierta.png" });
 
-  // 6. Plazo cerrado: solo lectura
+  // 6. Plazo cerrado: solo lectura y asignación visible
   gs.control("16-22 dic", false);
+  gs.editar("Control", 2, 2, false);
   p = await pagina();
   await p.getByText("Plazo cerrado").waitFor();
   await p.getByRole("button", { name: "CAB" }).click();
-  await p.locator('[data-id="X-FIN"][aria-pressed="true"]').waitFor();
+  await p.locator('#rejilla [data-id="X-FIN"][aria-pressed="true"]').waitFor();
   assert.ok(await p.locator("#barra").isHidden());
-  assert.equal(await pulsada(p, '[data-id="X-FIN"]'), "true");
-  assert.equal(await p.locator('[data-id="J-FIN"]').isDisabled(), true);
+  assert.equal(await pulsada(p, '#rejilla [data-id="X-FIN"]'), "true");
+  assert.equal(await p.locator('#rejilla [data-id="J-FIN"]').isDisabled(), true);
   ok("plazo cerrado: se ve la petición y no se puede cambiar");
+  await p.locator("#bloque-asig").waitFor();
+  assert.ok(await p.locator('#asig [data-id="X-FIN"].mia').count(), "CAB ve su casilla");
+  assert.ok(await p.locator('#asig [data-id="L-MAN"] img').count(), "bandera de A en lunes mañana");
+  assert.equal(await p.locator('#asig [data-id="V-MAN"]').textContent(), "Libre");
+  ok("asignación visible tras cerrar: casillas propias marcadas, banderas y uso libre");
   await p.screenshot({ path: "/tmp/web-cerrada.png" });
 
   // 7. Tema claro
@@ -119,7 +125,7 @@ try {
   await pc.goto(BASE);
   await pc.getByText("Modo prueba").waitFor();
   await pc.getByRole("button", { name: "ART" }).click();
-  await pc.click('[data-id="L-FIN"]');
+  await pc.click('#rejilla [data-id="L-FIN"]');
   await pc.click("#enviar");
   await pc.getByText("Petición enviada").waitFor();
   ok("modo prueba (sin Google) funciona en tema claro");

@@ -21,11 +21,24 @@ Jefe (QR) → Web (GitHub Pages) → Hoja de Google (Apps Script)
 6. Copia la dirección que termina en `/exec` y pásasela a Claude.
    Claude la pone en `config.js`.
 
+## Actualizar el código de la Hoja
+
+Cuando Claude cambie `apps-script/Codigo.gs`:
+1. En Apps Script, borra todo y pega el `Codigo.gs` nuevo. Guarda.
+2. **Implementar → Gestionar implementaciones → lápiz (Editar) → Versión: Nueva versión → Implementar.**
+   Así la dirección `/exec` no cambia.
+
 ## Cada semana
 
 En la pestaña **Control**:
 - **Semana**: escribe la semana (por ejemplo, `22-28 dic`). Al cambiarla, empieza una semana nueva.
 - **Plazo abierto**: marca la casilla para abrir. Desmárcala para cerrar.
+
+Al cerrar, la Hoja asigna sola y rellena dos pestañas:
+- **Asignación**: una fila por casilla. Amarillo = empate. Elige la compañía en «Decisión de Balú».
+- **Conteo**: qué pidió y qué obtuvo cada unidad. Ayuda a desempatar.
+
+La web muestra la asignación a todos. Menú **Deporte → Asignar ahora** repite la asignación y conserva tus decisiones.
 
 ## Archivos
 

@@ -37,7 +37,7 @@ Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación co
 
 ## Versiones
 - v1: web de petición + Hoja con Peticiones + abrir y cerrar plazo.
-- v2: asignación automática + Conteo + resultado en la web.
+- v2: asignación automática + Conteo + resultado en la web. Entre segundas ventanas se repite el orden GT por ciclo > CAB > ART.
 - v3: Excel y PDF con el estilo aprobado + cartel con QR.
 
 ## Cómo sabremos que funciona

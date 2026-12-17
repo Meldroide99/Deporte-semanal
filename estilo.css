@@ -122,6 +122,14 @@ main { max-width: 560px; margin: 0 auto; padding: 14px 12px; display: grid; gap:
 }
 .solo-lectura .celda { cursor: default; }
 
+.celda.res { cursor: default; }
+.celda.res .bandera { width: 30px; aspect-ratio: 3 / 2; border-radius: 3px; object-fit: cover; box-shadow: 0 0 0 1px var(--borde); }
+.celda.res .u-CAB { color: var(--cab); }
+.celda.res .u-ART { color: var(--art); }
+.celda.mia { box-shadow: 0 0 0 2px var(--acento); border-color: transparent; }
+.celda.empate { border-color: color-mix(in srgb, var(--cab) 60%, transparent); color: var(--cab); }
+.m-mia { box-shadow: 0 0 0 2px var(--acento); border: 0; }
+.m-empate { border-color: var(--cab); }
 .leyenda { display: flex; gap: 14px; margin-top: 10px; font-size: 11px; color: var(--texto-2); }
 .leyenda span { display: flex; align-items: center; gap: 5px; }
 .m { width: 12px; height: 12px; border-radius: 4px; display: inline-block; border: 1px solid var(--borde); }

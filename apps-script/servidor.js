@@ -62,7 +62,8 @@ function doGet(e) {
     const hoja = SpreadsheetApp.getActive().getSheetByName(HOJA_PETICIONES);
     peticion = aPeticion_(buscarFila_(hoja, ctl.semana, clave).datos);
   }
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion });
+  const asignacion = !ctl.abierto && ctl.semana ? leerAsignacion_(ctl.semana) : null;
+  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion });
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -96,4 +97,121 @@ function doPost(e) {
   } finally {
     cerrojo.releaseLock();
   }
+}
+
+/* ---------- v2: asignación al cerrar el plazo ---------- */
+const HOJA_ASIGNACION = "Asignación";
+const HOJA_CONTEO = "Conteo";
+const CAB_ASIGNACION = ["Casilla", "Día", "Ventana", "Instalaciones", "Fija", "Resultado", "Motivo", "Pedida por", "Decisión de Balú"];
+const CAB_CONTEO = ["Unidad", "Ciclo", "Pedidas", "1.ª ventana", "2.ª ventana", "Obtenidas", "En empate", "Detalle"];
+const COL_DECISION = 9;
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu("Deporte").addItem("Asignar ahora", "asignarAhora").addToUi();
+}
+
+/** Cerrar el plazo (desmarcar Control!B2) asigna. Elegir en «Decisión de Balú» recalcula el Conteo. */
+function onEdit(e) {
+  if (!e || !e.range) return;
+  const hoja = e.range.getSheet().getName();
+  if (hoja === HOJA_CONTROL && e.range.getA1Notation() === "B2" && e.range.getValue() !== true) asignarAhora();
+  else if (hoja === HOJA_ASIGNACION && e.range.getColumn() === COL_DECISION) escribirConteo_();
+}
+
+function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
+
+function leerPeticiones_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_PETICIONES);
+  const n = h.getLastRow();
+  if (n < 2) return [];
+  return h.getRange(2, 1, n - 1, CAB_PETICIONES.length).getValues()
+    .filter((f) => String(f[0]) === semana)
+    .map((f) => ({ clave: String(f[1]), ...aPeticion_(f) }))
+    .filter((p) => REGLAS.validar(p).length === 0);
+}
+
+function hoja_(nombre) {
+  const libro = SpreadsheetApp.getActive();
+  return libro.getSheetByName(nombre) || libro.insertSheet(nombre);
+}
+
+/** Decisiones de Balú ya escritas para esta semana: {casilla: clave}. */
+function leerDecisiones_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
+  if (!h || String(h.getRange("B1").getValue()) !== semana) return {};
+  const n = h.getLastRow();
+  if (n < 4) return {};
+  const res = {};
+  for (const f of h.getRange(4, 1, n - 3, CAB_ASIGNACION.length).getValues()) {
+    const d = String(f[COL_DECISION - 1] || "").trim();
+    if (d) res[String(f[0])] = d.length <= 3 && d !== "CAB" && d !== "ART" ? "GT-" + d : d;
+  }
+  return res;
+}
+
+function asignarAhora() {
+  const ctl = leerControl_();
+  if (!ctl.semana) return;
+  const peticiones = leerPeticiones_(ctl.semana);
+  const decisiones = leerDecisiones_(ctl.semana);
+  const res = REGLAS.asignar(peticiones);
+  const h = hoja_(HOJA_ASIGNACION);
+  h.clear();
+  h.getRange("A1:B1").setValues([["Semana", ctl.semana]]);
+  h.getRange("A1").setFontWeight("bold");
+  h.getRange(3, 1, 1, CAB_ASIGNACION.length).setValues([CAB_ASIGNACION]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
+  h.setFrozenRows(3);
+  const filas = [], fondos = [];
+  for (const c of REGLAS.semana()) {
+    if (c.tipo === "LIBRE") continue;
+    const r = res[c.id];
+    const v = REGLAS.VENTANAS.find((x) => x.id === c.ventana);
+    const fija = Object.entries(c.fijas).map(([i, u]) => u + " " + i).join(", ");
+    const resultado = r.estado === "ASIGNADA" ? nombre_(r.ganador) : r.estado === "EMPATE" ? "EMPATE: " + r.candidatos.map(nombre_).join(" / ") : "Uso libre";
+    const dec = r.estado === "EMPATE" && decisiones[c.id] && r.candidatos.includes(decisiones[c.id]) ? nombre_(decisiones[c.id]) : "";
+    filas.push([c.id, REGLAS.DIAS_LARGO[c.dia], v.nombre, c.inst.join(" + "), fija, resultado, r.motivo, r.pedidas.map(nombre_).join(", "), dec]);
+    const color = r.estado === "EMPATE" ? (dec ? "#e3f1e6" : "#fff2b3") : r.estado === "LIBRE" ? "#eeeeee" : "#ffffff";
+    fondos.push(new Array(CAB_ASIGNACION.length).fill(color));
+  }
+  const rango = h.getRange(4, 1, filas.length, CAB_ASIGNACION.length);
+  rango.setValues(filas).setBackgrounds(fondos);
+  filas.forEach((f, i) => {
+    const r = res[f[0]];
+    if (r.estado === "EMPATE") {
+      const regla = SpreadsheetApp.newDataValidation().requireValueInList(r.candidatos.map(nombre_), true).build();
+      h.getRange(4 + i, COL_DECISION).setDataValidation(regla);
+    }
+  });
+  escribirConteo_();
+}
+
+function escribirConteo_() {
+  const ctl = leerControl_();
+  if (!ctl.semana) return;
+  const peticiones = leerPeticiones_(ctl.semana);
+  const decisiones = leerDecisiones_(ctl.semana);
+  const filas = REGLAS.conteo(peticiones, REGLAS.asignar(peticiones), decisiones).map((f) => [
+    nombre_(f.clave), f.ciclo ? REGLAS.CICLOS_LARGO[f.ciclo] : "", f.pedidas, f.primeras, f.segundas, f.obtenidas, f.empates, f.detalle.join("  "),
+  ]);
+  const h = hoja_(HOJA_CONTEO);
+  h.clear();
+  h.getRange("A1:B1").setValues([["Semana", ctl.semana]]);
+  h.getRange("A1").setFontWeight("bold");
+  h.getRange(3, 1, 1, CAB_CONTEO.length).setValues([CAB_CONTEO]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
+  h.setFrozenRows(3);
+  if (filas.length) h.getRange(4, 1, filas.length, CAB_CONTEO.length).setValues(filas);
+}
+
+/** Resultado final para la web: {casilla: "A" | "CAB" | "EMPATE" | ""}. Solo con plazo cerrado. */
+function leerAsignacion_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
+  if (!h || String(h.getRange("B1").getValue()) !== semana) return null;
+  const n = h.getLastRow();
+  if (n < 4) return null;
+  const res = {};
+  for (const f of h.getRange(4, 1, n - 3, CAB_ASIGNACION.length).getValues()) {
+    const r = String(f[5]), d = String(f[COL_DECISION - 1] || "").trim();
+    res[String(f[0])] = d || (r.indexOf("EMPATE") === 0 ? "EMPATE" : r === "Uso libre" ? "" : r);
+  }
+  return res;
 }
