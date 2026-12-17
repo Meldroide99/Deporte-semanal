@@ -31,7 +31,7 @@ async function pagina() {
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errores.push(e.message));
   p.on("console", (m) => m.type() === "error" && errores.push(m.text()));
-  await p.route("**/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: `window.API_URL=${JSON.stringify(API)};` }));
+  await p.route("**/config.js*", (r) => r.fulfill({ contentType: "text/javascript", body: `window.API_URL=${JSON.stringify(API)};` }));
   await p.route(API + "**", async (r) => {
     const q = r.request();
     const cuerpo = q.method() === "POST" ? gs.post(q.postData()) : gs.get(new URL(q.url()).searchParams.get("clave") || "");
@@ -115,6 +115,7 @@ try {
   const ctxClaro = await navegador.newContext({ ...devices["iPhone 13"], colorScheme: "light" });
   const pc = await ctxClaro.newPage();
   pc.on("pageerror", (e) => errores.push(e.message));
+  await pc.route("**/config.js*", (r) => r.fulfill({ contentType: "text/javascript", body: 'window.API_URL="";' }));
   await pc.goto(BASE);
   await pc.getByText("Modo prueba").waitFor();
   await pc.getByRole("button", { name: "ART" }).click();
