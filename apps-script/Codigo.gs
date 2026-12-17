@@ -287,7 +287,7 @@ function onEdit(e) {
   if (!e || !e.range) return;
   const hoja = e.range.getSheet().getName();
   if (hoja === HOJA_CONTROL && e.range.getA1Notation() === "B2" && e.range.getValue() !== true) asignarAhora();
-  else if (hoja === HOJA_ASIGNACION && e.range.getColumn() === COL_DECISION) escribirConteo_();
+  else if (hoja === HOJA_ASIGNACION && e.range.getColumn() === COL_DECISION) { escribirConteo_(); escribirRejilla_(); }
 }
 
 function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
@@ -355,6 +355,7 @@ function asignarAhora() {
     }
   });
   escribirConteo_();
+  escribirRejilla_();
 }
 
 function escribirConteo_() {
@@ -386,4 +387,66 @@ function leerAsignacion_(semana) {
     res[String(f[0])] = d || (r.indexOf("EMPATE") === 0 ? "EMPATE" : r === "Uso libre" ? "" : r);
   }
   return res;
+}
+
+/* ---------- v3: rejilla de la semana con el estilo del modelo base ---------- */
+const HOJA_REJILLA = "Rejilla";
+const COLOR = { GT: "#2F5D8C", CAB: "#3C8D5A", ART: "#C8702A", LOTE: "#E3EDF7", LIBRE: "#E6E6E6", EMPATE: "#F2C744", OSCURO: "#1F2A36", SUAVE: "#F4F6F8" };
+
+/** Pestaña «Rejilla»: lista para Archivo → Descargar → Excel o PDF. */
+function escribirRejilla_() {
+  const ctl = leerControl_();
+  const a = ctl.semana ? leerAsignacion_(ctl.semana) : null;
+  if (!a) return;
+  const h = hoja_(HOJA_REJILLA);
+  h.clear();
+  h.getRange(1, 1, h.getMaxRows ? h.getMaxRows() : 20, 9).breakApart();
+  h.setHiddenGridlines && h.setHiddenGridlines(true);
+  h.getRange("A1").setValue("DEPORTE SEMANAL · SEMANA " + ctl.semana).setFontSize(18).setFontWeight("bold").setFontColor(COLOR.OSCURO);
+  h.getRange("A2").setValue("Asignación de G · C · N   |   Fijas de CAB y ART   |   Lo que no está asignado es de uso libre").setFontSize(10).setFontColor("#666666");
+  const dias = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  h.getRange(4, 1, 1, 9).setValues([["Ventana", "Instalación"].concat(dias)])
+    .setFontWeight("bold").setFontColor("#FFFFFF").setBackground(COLOR.OSCURO).setHorizontalAlignment("center");
+  const nf = 9, nc = 9;
+  const val = [], fon = [], tin = [];
+  for (let i = 0; i < nf; i++) { val.push(new Array(nc).fill("")); fon.push(new Array(nc).fill("#FFFFFF")); tin.push(new Array(nc).fill(COLOR.OSCURO)); }
+  const fusiones = [];
+  REGLAS.VENTANAS.forEach((v, w) => {
+    const top = w * 3;
+    val[top][0] = v.nombre + "\n" + v.horas;
+    fusiones.push([top, 0, 3, 1]);
+    REGLAS.INST.forEach((ins, i) => { val[top + i][1] = ins + "  " + REGLAS.INST_LARGO[ins]; fon[top + i][0] = fon[top + i][1] = COLOR.SUAVE; });
+    REGLAS.DIAS.forEach((d, k) => {
+      const col = 2 + k, c = REGLAS.casilla(d, v.id);
+      const pon = (fila, texto, fondo, tinta) => { val[fila][col] = texto; fon[fila][col] = fondo; tin[fila][col] = tinta; };
+      if (c.tipo === "LIBRE") { for (let i = 0; i < 3; i++) pon(top + i, i === 0 ? "Uso libre" : "", COLOR.LIBRE, "#888888"); fusiones.push([top, col, 3, 1]); return; }
+      for (const [ins, u] of Object.entries(c.fijas)) pon(top + REGLAS.INST.indexOf(ins), u, COLOR[u], "#FFFFFF");
+      const r = a[c.id] || "";
+      const texto = r === "" ? "" : r === "EMPATE" ? "Empate" : r;
+      const fondo = r === "" ? (c.tipo === "MAN" ? COLOR.LIBRE : COLOR.LOTE) : r === "EMPATE" ? COLOR.EMPATE : (r === "CAB" || r === "ART") ? COLOR[r] : COLOR.GT;
+      const tinta = r === "" ? "#888888" : r === "EMPATE" ? COLOR.OSCURO : "#FFFFFF";
+      if (c.tipo === "MAN") {
+        for (let i = 0; i < 3; i++) pon(top + i, i === 0 ? (texto || "Uso libre") : "", fondo, tinta);
+        fusiones.push([top, col, 3, 1]);
+      } else {
+        c.inst.forEach((ins) => pon(top + REGLAS.INST.indexOf(ins), texto, fondo, tinta));
+      }
+    });
+    for (let i = 0; i < 3; i++) { val[top + i][8] = w === 0 && i === 0 ? "Uso libre" : ""; fon[top + i][8] = COLOR.LIBRE; tin[top + i][8] = "#888888"; }
+  });
+  fusiones.push([0, 8, 9, 1]);
+  const cuerpo = h.getRange(5, 1, nf, nc);
+  cuerpo.setValues(val).setBackgrounds(fon).setFontColors(tin).setFontWeight("bold")
+    .setHorizontalAlignment("center").setVerticalAlignment("middle").setWrap(true)
+    .setBorder(true, true, true, true, true, true, "#FFFFFF", SpreadsheetApp.BorderStyle.SOLID);
+  h.getRange(5, 2, nf, 1).setHorizontalAlignment("left").setFontWeight("normal");
+  for (const [f, c, n, m] of fusiones) h.getRange(5 + f, 1 + c, n, m).merge();
+  [3, 6].forEach((f) => h.getRange(4 + f, 1, 1, nc).setBorder(null, null, true, null, null, null, "#FFFFFF", SpreadsheetApp.BorderStyle.SOLID_THICK));
+  h.setColumnWidth(1, 130); h.setColumnWidth(2, 180);
+  for (let c = 3; c <= 9; c++) h.setColumnWidth(c, 110);
+  for (let f = 5; f < 5 + nf; f++) h.setRowHeight(f, 40);
+  const ley = 5 + nf + 1;
+  h.getRange(ley, 1).setValue("Leyenda").setFontWeight("bold");
+  const items = [["GT", "Letra = compañía de GT"], ["CAB", "CAB"], ["ART", "ART"], ["EMPATE", "Empate: decide Balú en «Asignación»"], ["LOTE", "Uso libre, salvo petición"], ["LIBRE", "Uso libre"]];
+  items.forEach(([k, t], n) => { h.getRange(ley + 1 + n, 1).setBackground(COLOR[k]); h.getRange(ley + 1 + n, 2).setValue(t).setFontColor("#333333"); });
 }

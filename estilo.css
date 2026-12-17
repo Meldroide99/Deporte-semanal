@@ -7,8 +7,8 @@
   --borde: rgba(255, 255, 255, .14);
   --acento: #4da3ff;
   --acento-texto: #04101f;
-  --cab: #e0a54a;
-  --art: #c0675a;
+  --cab: #5fbf82;
+  --art: #e0894a;
   --ok: #4cc38a;
   --mal: #ef6b6b;
   --curva: cubic-bezier(.22, .8, .24, 1);
@@ -25,8 +25,8 @@
     --borde: rgba(20, 32, 51, .12);
     --acento: #1f6fd1;
     --acento-texto: #ffffff;
-    --cab: #a8661a;
-    --art: #a8463a;
+    --cab: #2f7a4b;
+    --art: #b35f1f;
     --fondo: radial-gradient(120% 80% at 10% 0%, #cfe0f5 0%, transparent 60%),
              radial-gradient(100% 70% at 100% 100%, #dfe6cf 0%, transparent 60%),
              #eef1f5;

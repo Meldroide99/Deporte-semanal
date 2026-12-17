@@ -179,6 +179,13 @@ test("servidor: cerrar el plazo asigna; Balú decide el empate; la web lo ve", (
   assert.equal(a["L-MAN"], "B");
   const conteo = s.hojas.Conteo.getRange(4, 1, 3, 8).getValues();
   assert.deepEqual(conteo.map((f) => [f[0], f[5]]), [["A", 0], ["B", 1], ["CAB", 1]]);
+  const rej = s.hojas.Rejilla.getRange(5, 1, 9, 9).getValues();
+  assert.equal(rej[0][2], "B", "Rejilla: lunes mañana = B tras la decisión");
+  assert.equal(rej[3][3], "CAB", "Rejilla: martes final de mañana, lote G pedido por CAB");
+  assert.equal(rej[3][6], "", "Rejilla: viernes final de mañana, lote G sin pedir");
+  assert.equal(rej[4][3], "CAB", "Rejilla: martes final de mañana, C fija de CAB");
+  assert.equal(rej[3][2], "CAB", "Rejilla: lunes final de mañana, G fija de CAB");
+  assert.equal(rej[6][7], "Uso libre", "Rejilla: sábado tarde libre");
   // Reasignar conserva la decisión de Balú
   s.hojas.Control.getRange("B2").setValue(false);
   s.editar("Control", 2, 2, false);

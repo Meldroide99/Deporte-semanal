@@ -26,12 +26,14 @@ class Hoja {
       insertCheckboxes: () => rng, setBackgrounds: () => rng, setDataValidation: () => rng,
       getSheet: () => h, getA1Notation: () => (c === 2 && f === 2 ? "B2" : "?"), getColumn: () => c, setFontWeight: () => rng, setBackground: () => rng, setFontColor: () => rng,
     };
-    return rng;
+    const px = new Proxy(rng, { get: (o, k) => (k in o ? (...a) => { const r = o[k](...a); return r === rng ? px : r; } : () => px) });
+    return px;
   }
   appendRow(fila) { this.celdas.splice(this.getLastRow(), 0, fila.slice()); }
   deleteRow(f) { this.celdas.splice(f - 1, 1); }
   setFrozenRows() {} setColumnWidth() {}
   getName() { return this.nombre; }
+  setRowHeight() {} setHiddenGridlines() {} getMaxRows() { return 30; }
   clear() { this.celdas = []; }
 }
 
@@ -44,6 +46,7 @@ export function crearServidor(ruta) {
   const ctx = {
     SpreadsheetApp: {
       getActive: () => libro,
+      BorderStyle: { SOLID: 1, SOLID_THICK: 2 },
       newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }),
     },
     ContentService: {

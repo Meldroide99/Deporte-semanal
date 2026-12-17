@@ -38,6 +38,8 @@ Al cerrar, la Hoja asigna sola y rellena dos pestañas:
 - **Asignación**: una fila por casilla. Amarillo = empate. Elige la compañía en «Decisión de Balú».
 - **Conteo**: qué pidió y qué obtuvo cada unidad. Ayuda a desempatar.
 
+- **Rejilla**: la semana con el estilo del modelo base. **Archivo → Descargar → Microsoft Excel** o **PDF** (horizontal, ajustar a la página).
+
 La web muestra la asignación a todos. Menú **Deporte → Asignar ahora** repite la asignación y conserva tus decisiones.
 
 ## Archivos
@@ -49,4 +51,5 @@ La web muestra la asignación a todos. Menú **Deporte → Asignar ahora** repit
 | `config.js` | Dirección de la Hoja. Vacía = modo prueba |
 | `apps-script/servidor.js` | Lógica de la Hoja |
 | `apps-script/Codigo.gs` | Archivo que se pega en Google. Se genera con `npm run generar` |
+| `cartel/Cartel_QR_deporte.pdf` | Cartel A4 con QR. Se genera con `python3 herramientas/cartel_qr.py` |
 | `tests/` | Pruebas automáticas (`npm test`, `npm run test:web`) |
