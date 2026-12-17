@@ -18,7 +18,7 @@ Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación co
 - Pedir: las 6 mañanas de GT y los 11 lotes. Las casillas fijas se ven, pero no se piden.
 - Hoja de Google con pestañas: Control, Peticiones, Asignación, Conteo.
 - Control: Balú marca la semana, «Plazo abierto» sí/no.
-- Al cerrar el plazo, Apps Script aplica el orden: GT por ciclo > CAB > ART > segundas ventanas > «Uso libre».
+- Al cerrar el plazo, Apps Script aplica el orden: 1.ª GT por ciclo > 2.ª GT por ciclo > CAB > ART > 2.ª CAB > 2.ª ART > «Uso libre».
 - Empates: quedan marcados en amarillo. Balú elige en la Hoja.
 - La web muestra la asignación final a todos.
 
@@ -37,7 +37,7 @@ Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación co
 
 ## Versiones
 - v1: web de petición + Hoja con Peticiones + abrir y cerrar plazo.
-- v2: asignación automática + Conteo + resultado en la web. Entre segundas ventanas se repite el orden GT por ciclo > CAB > ART.
+- v2: asignación automática + Conteo + resultado en la web. Orden: 1.ª GT (ciclo) > 2.ª GT (ciclo) > CAB > ART > 2.ª CAB > 2.ª ART > «Uso libre».
 - v3: Excel y PDF con el estilo aprobado + cartel con QR.
 
 ## Cómo sabremos que funciona

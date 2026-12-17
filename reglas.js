@@ -92,25 +92,25 @@
     FIN: ["SUPPORT"],
     TAR: ["LFX", "MOUT", "FTX", "TRAINING", "SUPPORT"],
   };
-  const PASOS = { 1: "GT por ciclo", 2: "CAB", 3: "ART" };
+  // Orden (Balú, 17-12-2026): 1.ª GT > 2.ª GT > CAB > ART > 2.ª CAB > 2.ª ART. Dentro de GT, por ciclo.
+  const PASOS = { 1: "GT por ciclo", 2: "GT, 2.ª ventana del día", 3: "CAB", 4: "ART", 5: "CAB, 2.ª ventana del día", 6: "ART, 2.ª ventana del día" };
 
   /** Rango de una petición en una casilla: [paso, subrango]. Menor gana. */
   function rango(p, ventana, ordenDia) {
-    let paso = p.unidad === "GT" ? 1 : p.unidad === "CAB" ? 2 : 3;
-    let sub = 0;
+    const segunda = ordenDia > 1;
+    let paso, sub = 0;
     if (p.unidad === "GT") {
+      paso = segunda ? 2 : 1;
       const lista = PRIORIDAD_CICLO[ventana];
       const i = lista.indexOf(p.ciclo);
       sub = i >= 0 ? i : lista.length;
-    }
-    // 2.ª ventana del día o posterior: después de todas las primeras.
-    if (ordenDia > 1) paso += 3;
+    } else if (p.unidad === "CAB") paso = segunda ? 5 : 3;
+    else paso = segunda ? 6 : 4;
     return [paso, sub];
   }
 
   function motivo(paso, p) {
-    if (paso > 3) return "2.ª ventana del día (" + PASOS[paso - 3] + ")";
-    if (paso === 1) return "GT, ciclo " + CICLOS_LARGO[p.ciclo];
+    if (paso <= 2) return PASOS[paso] + ", ciclo " + CICLOS_LARGO[p.ciclo];
     return PASOS[paso];
   }
 

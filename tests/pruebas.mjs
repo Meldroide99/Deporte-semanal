@@ -115,12 +115,18 @@ test("asignación: final de mañana Support primero; el resto empata", () => {
   assert.deepEqual(r["M-FIN"].candidatos.sort(), ["GT-A", "GT-B"]);
 });
 
-test("asignación: GT > CAB > ART; segundas ventanas al final; vacío = uso libre", () => {
+test("asignación: 1.ª GT > 2.ª GT > CAB > ART > 2.ª CAB/ART; vacío = uso libre", () => {
   let r = R.asignar([P("CAB", "", ["J-TAR"]), P("ART", "", ["J-TAR"])]);
   assert.equal(r["J-TAR"].ganador, "CAB");
-  r = R.asignar([P("ART", "", ["J-TAR"]), P("A", "TRAINING", ["J-MAN", "J-TAR"])]);
-  assert.equal(r["J-TAR"].ganador, "ART", "la 2.ª ventana de GT pierde con la 1.ª de ART");
+  r = R.asignar([P("ART", "", ["J-TAR"]), P("CAB", "", ["J-TAR"]), P("A", "TRAINING", ["J-MAN", "J-TAR"])]);
+  assert.equal(r["J-TAR"].ganador, "GT-A", "2.ª de GT gana a CAB y ART (ejemplo de la tarjeta)");
   assert.equal(r["J-MAN"].ganador, "GT-A");
+  r = R.asignar([P("A", "LFX", ["J-MAN", "J-TAR"]), P("B", "SUPPORT", ["J-TAR"])]);
+  assert.equal(r["J-TAR"].ganador, "GT-B", "1.ª de otra cía GT gana a la 2.ª, aunque tenga peor ciclo");
+  r = R.asignar([P("A", "LFX", ["L-MAN", "L-TAR"]), P("B", "TRAINING", ["L-FIN", "L-TAR"])]);
+  assert.equal(r["L-TAR"].ganador, "GT-A", "entre 2.ª de GT, decide el ciclo");
+  r = R.asignar([P("CAB", "", ["L-FIN", "L-TAR"]), P("ART", "", ["L-TAR"])]);
+  assert.equal(r["L-TAR"].ganador, "ART", "2.ª de CAB pierde con 1.ª de ART");
   assert.equal(r["V-MAN"].estado, "LIBRE");
   assert.equal(r["S-TAR"], undefined, "sábado tarde no se asigna");
 });
