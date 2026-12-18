@@ -200,8 +200,9 @@
     let vista = null, vacio = "";
     if (r === "semana") {
       $("t-asig").textContent = est.semana ? "Semana " + est.semana : "Semana actual";
+      if (est.asignacion && est.abierto) $("t-asig").append(" ", el("small", "provisional", "Provisional · plazo abierto"));
       if (est.asignacion) vista = { semana: est.semana, asignacion: est.asignacion, actual: true };
-      else vacio = !est.cargado ? "" : est.abierto ? "El plazo de peticiones sigue abierto. La asignación sale al cerrarlo." : "Aún no hay asignación de esta semana.";
+      else vacio = !est.cargado ? "" : "Aún no hay asignación de esta semana. Sale al cerrar el plazo o con «Asignar ahora».";
     } else {
       $("t-asig").textContent = "Histórico";
       if (!est.semanas.length) vacio = est.cargado ? "Aún no hay semanas archivadas." : "";
@@ -230,7 +231,7 @@
       b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
       const cand = dec[c.id];
       if (cand && r === "") b.append(el("i", "mas", "+"));
-      if (cand || (est.editar && vista.actual)) {
+      if (est.editar && vista.actual) {
         b.disabled = false;
         b.classList.add("decidible");
         if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
@@ -307,12 +308,11 @@
     auto.setAttribute("aria-label", "Volver a lo automático");
     acc.append(auto);
     nodos.push(acc);
-    if (!localStorage.getItem(CLAVE_BALU)) {
-      const i = document.createElement("input");
-      i.type = "password"; i.id = "clave-balu"; i.placeholder = "Clave de Balú"; i.autocomplete = "current-password";
-      i.className = "b-clave";
-      nodos.push(i);
-    }
+    mostrarBocadillo(celda, nodos);
+  }
+
+  function mostrarBocadillo(celda, nodos) {
+    const b = $("bocadillo");
     clearTimeout(ocultar);
     b.replaceChildren(...nodos);
     b.hidden = false;
@@ -329,17 +329,40 @@
     const b = $("bocadillo");
     if (!b.hidden && !b.contains(ev.target) && !ev.target.closest(".decidible")) cerrarBocadillo();
   });
-  $("editar").onclick = () => { est.editar = !est.editar; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); };
+  function entrarEdicion() { est.editar = true; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); }
+  $("editar").onclick = (ev) => {
+    ev.stopPropagation();
+    if (est.editar) { est.editar = false; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); return; }
+    if (localStorage.getItem(CLAVE_BALU)) { entrarEdicion(); return; }
+    // Pide la contraseña antes de dejar editar
+    const f = el("form", "b-entrar");
+    const i = el("input", "b-clave"); i.type = "password"; i.id = "clave-balu"; i.placeholder = "Contraseña"; i.autocomplete = "current-password"; i.inputMode = "numeric";
+    const ok = el("button", "boton", "Entrar"); ok.type = "submit";
+    f.append(i, ok);
+    f.onsubmit = async (e2) => {
+      e2.preventDefault();
+      const clave = i.value.trim();
+      if (!clave) { i.focus(); return; }
+      ok.disabled = true;
+      try {
+        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "clave", claveBalu: clave }) }).then((x) => x.json());
+        if (!r.ok) { avisar("Contraseña incorrecta"); i.select(); ok.disabled = false; return; }
+        localStorage.setItem(CLAVE_BALU, clave);
+        entrarEdicion();
+        avisar("Modo editar");
+      } catch (x) { avisar("Sin conexión"); ok.disabled = false; }
+    };
+    mostrarBocadillo($("editar"), [el("div", "b-titulo", "Editar la asignación"), f]);
+    setTimeout(() => i.focus(), 50);
+  };
 
   async function decidir(cambios, mensaje) {
-    const campo = $("clave-balu");
-    if (campo && campo.value.trim()) localStorage.setItem(CLAVE_BALU, campo.value.trim());
     const claveBalu = localStorage.getItem(CLAVE_BALU) || "";
-    if (!claveBalu) { if (campo) campo.focus(); avisar("Falta la clave"); return; }
+    if (!claveBalu) { est.editar = false; pintarAsignacion(); avisar("Pulsa Editar y pon la contraseña"); return; }
     try {
       const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, cambios }) }).then((x) => x.json());
       if (!r.ok) {
-        if (r.error === "Clave incorrecta") localStorage.removeItem(CLAVE_BALU);
+        if (r.error === "Clave incorrecta") { localStorage.removeItem(CLAVE_BALU); est.editar = false; }
         avisar(r.error || "No guardado");
         pintarAsignacion();
         return;

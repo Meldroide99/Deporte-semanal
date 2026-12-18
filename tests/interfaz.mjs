@@ -158,21 +158,22 @@ try {
   const lunes = p.locator("#asig");
   assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "toda la semana a la vez");
   assert.equal(await lunes.locator('[data-id="L-MAN-C"] .ciclo').textContent(), "Training", "ciclo en pequeño");
-  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "celda vacia empate decidible".replace("vacia ", ""));
+  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "celda empate");
   assert.equal(await lunes.locator('[data-id="L-MAN-G"] img').count(), 2, "banderas de B y E en el empate");
   assert.equal((await lunes.locator(".sin-res").first().textContent()).replace(/\s+/g, ""), "BTraining");
   ok("asignación: empate en amarillo, ciclo junto a la compañía y «Sin instalación» al pie");
 
   // 6. Balú decide el empate y da una casilla libre a quien no tenía instalación
+  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').isDisabled(), true, "sin «Editar» no se toca nada");
+  await p.click("#editar");
+  await p.fill("#clave-balu", "gato");
+  await p.getByRole("button", { name: "Entrar" }).click();
+  await p.getByText("Contraseña incorrecta").waitFor();
+  await p.fill("#clave-balu", "tigre");
+  await p.getByRole("button", { name: "Entrar" }).click();
+  await p.locator("#asig.editando").waitFor();
   await lunes.locator('[data-id="L-MAN-G"]').click();
   await p.locator("#bocadillo.visible").waitFor();
-  await p.getByRole("button", { name: "Dar a E" }).click();
-  await p.getByText("Falta la clave").waitFor();
-  await p.fill("#clave-balu", "gato");
-  await p.getByRole("button", { name: "Dar a E" }).click();
-  await p.getByText("Clave incorrecta").waitFor();
-  await lunes.locator('[data-id="L-MAN-G"]').click();
-  await p.fill("#clave-balu", "tigre");
   await p.getByRole("button", { name: "Dar a E" }).click();
   await p.getByText("Asignada a E").waitFor();
   assert.equal(gs.get("").asignacion["L-MAN-G"], "E");
@@ -186,7 +187,6 @@ try {
   ok("Balú decide el empate y asigna una casilla libre a «Sin instalación»");
 
   // 6b. Modo editar: Balú da una casilla vacía, la mueve y la deja libre
-  await p.click("#editar");
   await p.click('#asig [data-id="M-MAN-N"]');
   await p.getByRole("button", { name: "Dar a CSS" }).click();
   await p.getByText("Asignada a CSS").waitFor();

@@ -114,7 +114,9 @@ test("servidor: cerrar el plazo asigna; Balú decide en la Hoja; la web lo ve", 
   s.post(G("B", "MOUT", ["L-MAN-G", "M-FIN-G"]));
   s.post(G("C", "LFX", ["L-MAN-G"]));
   s.post(G("E", "FTX", ["L-SIN"]));
-  assert.equal(s.get("").asignacion, null, "con plazo abierto no hay asignación");
+  assert.equal(s.get("").asignacion, null, "sin asignar todavía no hay asignación");
+  s.ejecutar("asignarAhora");
+  assert.equal(s.get("").asignacion["M-FIN-G"], "B", "«Asignar ahora» con el plazo abierto ya se ve en la web");
   s.editar("Control", 2, 2, false);
   let a = s.get("").asignacion;
   assert.equal(a["L-MAN-G"], "EMPATE");
@@ -150,6 +152,8 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.deepEqual(g.decidibles["L-FIN-N"], ["E"], "casilla libre del lunes para la E");
   assert.equal(g.decidibles["M-MAN-G"], undefined);
   assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta");
+  assert.equal(s.post({ accion: "clave", claveBalu: "gato" }).error, "Clave incorrecta");
+  assert.ok(s.post({ accion: "clave", claveBalu: "tigre" }).ok, "comprobar la clave al pulsar Editar");
   assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "A" }).error, "Compañía no válida");
   assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-G", ganador: "B" }).error, "Casilla no válida", "las fijas no se tocan");
   let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "CSS" });

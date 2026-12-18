@@ -64,7 +64,7 @@ function doGet(e) {
     const hoja = SpreadsheetApp.getActive().getSheetByName(HOJA_PETICIONES);
     peticion = aPeticion_(buscarFila_(hoja, ctl.semana, clave).datos);
   }
-  const asignacion = !ctl.abierto && ctl.semana ? leerAsignacion_(ctl.semana) : null;
+  const asignacion = ctl.semana ? leerAsignacion_(ctl.semana) : null; // también provisional, con el plazo abierto
   const ver = (e && e.parameter && e.parameter.semana) || "";
   const decidibles = asignacion ? leerDecidibles_(ctl.semana) : null;
   const pedidas = asignacion ? leerPedidas_(ctl.semana) : null;
@@ -82,6 +82,7 @@ function doPost(e) {
     const ctl = leerControl_();
     if (!ctl.semana) return respuesta_({ ok: false, error: "Semana sin fijar" });
     if (p.accion === "decidir") return respuesta_(decidir_(p, ctl));
+    if (p.accion === "clave") return respuesta_(ctl.claveBalu && String(p.claveBalu || "") === ctl.claveBalu ? { ok: true } : { ok: false, error: "Clave incorrecta" });
     if (!ctl.abierto) return respuesta_({ ok: false, error: "Plazo cerrado" });
     const errores = REGLAS.validar(p);
     if (errores.length) return respuesta_({ ok: false, error: errores.join("; ") });
@@ -341,7 +342,6 @@ function leerPedidas_(semana) {
  */
 function decidir_(p, ctl) {
   if (!ctl.claveBalu || String(p.claveBalu || "") !== ctl.claveBalu) return { ok: false, error: "Clave incorrecta" };
-  if (ctl.abierto) return { ok: false, error: "Plazo abierto" };
   const cambios = Array.isArray(p.cambios) ? p.cambios : [{ casilla: p.casilla, ganador: p.ganador }];
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
   const filas = filasAsignacion_(ctl.semana);
@@ -357,7 +357,7 @@ function decidir_(p, ctl) {
     h.getRange(pos[c.casilla], 1, 1, CAB_ASIGNACION.length).setBackground(c.ganador ? "#e3f1e6" : "#ffffff");
   }
   escribirConteo_(); escribirRejilla_(); archivar_();
-  return { ok: true, semana: ctl.semana, abierto: false, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
+  return { ok: true, semana: ctl.semana, abierto: ctl.abierto, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
 }
 
 /* ---------- Resetear la semana actual ---------- */
