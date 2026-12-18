@@ -88,7 +88,12 @@
       b.append(img, t);
       return b;
     }));
-    otras.replaceChildren(...["CAB", "ART"].map((u) => chip(u, est.unidad === u, () => elegirUnidad(u, ""))));
+    otras.replaceChildren(...["CAB", "ART"].map((u) => {
+      const b = chip("", est.unidad === u, () => elegirUnidad(u, ""));
+      b.classList.add("arma");
+      b.appendChild(etiquetaUnidad(u));
+      return b;
+    }));
     $("bloque-ciclo").hidden = est.unidad !== "GT";
     ciclos.replaceChildren(...R.CICLOS.map((c) => chip(R.CICLOS_LARGO[c], est.ciclo === c, () => {
       if (!est.abierto) return;
@@ -154,8 +159,10 @@
       const t = document.createElement("span"); t.textContent = cia;
       f.append(img, t);
     } else {
+      const img = document.createElement("img");
+      img.src = "img/banderas/" + clave + ".webp"; img.alt = ""; img.className = "escudo";
       const t = document.createElement("span"); t.textContent = clave; t.className = "u-" + clave;
-      f.append(t);
+      f.append(img, t);
     }
     return f;
   }
@@ -213,7 +220,7 @@
         if (c.tipo === "MAN") { celdaGanador(top, 3, "G, C y N"); return; }
         R.INST.forEach((ins, i) => {
           const fija = c.fijas[ins];
-          if (fija) { const e = pon(span("r " + fija, fija), top + i, col); if (fija === mia) e.classList.add("mia"); e.setAttribute("aria-label", etiqueta(ins + ": " + fija)); }
+          if (fija) { const e = pon(span("r " + fija), top + i, col); e.appendChild(etiquetaUnidad(fija)); if (fija === mia) e.classList.add("mia"); e.setAttribute("aria-label", etiqueta(ins + ": " + fija)); }
           else celdaGanador(top + i, 1, ins);
         });
       });

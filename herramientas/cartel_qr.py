@@ -48,11 +48,15 @@ for i, k in enumerate(cias):
     c.drawImage(os.path.join(TMP, k + ".png"), xi, yb, bw, bh, mask="auto")
     c.setStrokeColor(HexColor("#D0D7DF")); c.rect(xi, yb, bw, bh, stroke=1, fill=0)
     c.setFillColor(OSCURO); c.setFont("Helvetica-Bold", 12); c.drawCentredString(xi + bw / 2, yb - 16, k)
-# CAB y ART
+# CAB y ART, con su escudo
 for i, (t, col) in enumerate([("CAB", CAB), ("ART", ART)]):
-    xi = W / 2 - 90 + i * 100
-    c.setFillColor(col); c.roundRect(xi, yb - 70, 80, 32, 8, stroke=0, fill=1)
-    c.setFillColor(HexColor("#FFFFFF")); c.setFont("Helvetica-Bold", 14); c.drawCentredString(xi + 40, yb - 59, t)
+    xi = W / 2 - 110 + i * 120
+    esc = os.path.join(ORIG, t + "_escudo_transparente.png")
+    if not os.path.exists(esc): esc = os.path.join(RAIZ, "img/banderas", t + ".webp")
+    im = Image.open(esc).convert("RGBA"); ruta = os.path.join(TMP, t + "_e.png"); im.save(ruta)
+    alto = 46; ancho = alto * im.size[0] / im.size[1]
+    c.drawImage(ruta, xi, yb - 84, ancho, alto, mask="auto")
+    c.setFillColor(col); c.setFont("Helvetica-Bold", 15); c.drawString(xi + ancho + 8, yb - 66, t)
 
 # Pasos
 c.setFillColor(GT); c.setFont("Helvetica-Bold", 15)
