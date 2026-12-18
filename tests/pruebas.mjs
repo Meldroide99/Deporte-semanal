@@ -1,4 +1,4 @@
-// Pruebas automáticas: reglas, archivo de Google y servidor simulado. Ejecutar: node --test tests/
+// Pruebas automáticas: reglas, archivo de Google y servidor simulado. Ejecutar: npm test
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,50 +8,74 @@ import { crearServidor } from "./simulador-google.mjs";
 
 const R = createRequire(import.meta.url)("../reglas.js");
 const GS = new URL("../apps-script/logica.js", import.meta.url).pathname;
+const G = (cia, ciclo, ventanas) => ({ accion: "guardar", unidad: "GT", cia, ciclo, ventanas });
+const P = (cia, ciclo, ventanas) => ({ clave: "GT-" + cia, unidad: "GT", cia, ciclo, ventanas });
+const fila = (s, casilla) => s.hojas["Asignación"].getRange(4, 1, 60, 8).getValues().findIndex((f) => f[0] === casilla) + 4;
 
-test("la semana tiene 6 mañanas de GT, 11 lotes y la tarde del sábado libre", () => {
+test("casillas: 54 en la semana, 11 fijas, sábado tarde libre, 40 se piden", () => {
   const s = R.semana();
-  assert.equal(s.filter((c) => c.tipo === "MAN").length, 6);
-  assert.equal(s.filter((c) => c.tipo === "LOTE").length, 11);
-  assert.deepEqual(s.filter((c) => c.tipo === "LIBRE").map((c) => c.id), ["S-TAR"]);
-});
-
-test("las casillas fijas nunca entran en un lote y cada lote tiene 2 instalaciones", () => {
-  for (const c of R.semana().filter((c) => c.tipo === "LOTE")) {
-    assert.equal(Object.keys(c.fijas).length, 1, c.id);
-    assert.equal(c.inst.length, 2, c.id);
-    for (const i of Object.keys(c.fijas)) assert.ok(!c.inst.includes(i), c.id);
-  }
+  assert.equal(s.length, 54);
+  assert.equal(s.filter((c) => c.tipo === "FIJA").length, 11);
+  assert.deepEqual(s.filter((c) => c.tipo === "LIBRE").map((c) => c.id), ["S-TAR-G", "S-TAR-C", "S-TAR-N"]);
+  assert.equal(s.filter((c) => c.tipo === "PEDIBLE").length, 40);
 });
 
 test("fijas según el modelo base: CAB en final de mañana, ART en tarde", () => {
-  assert.deepEqual(R.casilla("L", "FIN").fijas, { G: "CAB" });
-  assert.deepEqual(R.casilla("X", "FIN").fijas, { N: "CAB" });
-  assert.deepEqual(R.casilla("S", "FIN").fijas, { N: "CAB" });
-  assert.deepEqual(R.casilla("M", "TAR").fijas, { C: "ART" });
-  assert.deepEqual(R.casilla("X", "TAR").fijas, { N: "ART" });
+  assert.equal(R.casilla("L", "FIN", "G").fija, "CAB");
+  assert.equal(R.casilla("X", "FIN", "N").fija, "CAB");
+  assert.equal(R.casilla("S", "FIN", "N").fija, "CAB");
+  assert.equal(R.casilla("M", "TAR", "C").fija, "ART");
+  assert.equal(R.casilla("X", "TAR", "N").fija, "ART");
+  assert.equal(R.casilla("L", "FIN", "C").tipo, "PEDIBLE");
 });
 
-test("GT pide 17 casillas; CAB y ART solo los 11 lotes", () => {
-  const n = (u) => R.semana().filter((c) => R.pedible(u, c)).length;
-  assert.equal(n("GT"), 17);
-  assert.equal(n("CAB"), 11);
-  assert.equal(n("ART"), 11);
+test("nombres y horarios: Gym, Cardio y Granero; cierre 23:00, granero 20:00", () => {
+  assert.deepEqual(Object.values(R.INST_LARGO), ["Gym", "Cardio", "Granero"]);
+  assert.deepEqual(R.HORARIO, { G: ["05:00", "23:00"], C: ["05:10", "23:00"], N: ["05:30", "20:00"] });
 });
 
-test("validar acepta peticiones correctas y rechaza las incorrectas", () => {
-  assert.deepEqual(R.validar({ unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["L-MAN", "L-FIN"] }), []);
-  assert.deepEqual(R.validar({ unidad: "CAB", ventanas: ["M-FIN"] }), []);
-  assert.ok(R.validar({ unidad: "CAB", ventanas: ["L-MAN"] }).length, "CAB no pide mañanas");
-  assert.ok(R.validar({ unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["S-TAR"] }).length, "sábado tarde libre");
-  assert.ok(R.validar({ unidad: "GT", cia: "Z", ciclo: "FTX", ventanas: [] }).length, "compañía falsa");
-  assert.ok(R.validar({ unidad: "GT", cia: "A", ciclo: "", ventanas: [] }).length, "sin ciclo");
-  assert.ok(R.validar({ unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["L-MAN", "L-MAN"] }).length, "repetida");
-  assert.ok(R.validar({ unidad: "ART", ventanas: ["D-MAN"] }).length, "domingo");
+test("solo piden B, C, E y CSS; ciclo obligatorio", () => {
+  assert.deepEqual(R.CIAS_GT, ["B", "C", "E", "CSS"]);
+  for (const cia of ["A", "D"]) assert.ok(R.validar({ unidad: "GT", cia, ciclo: "FTX", ventanas: [] }).length, cia);
+  assert.ok(R.validar({ unidad: "CAB", ventanas: [] }).length, "CAB no pide");
+  assert.ok(R.validar({ unidad: "GT", cia: "B", ciclo: "", ventanas: [] }).length, "sin ciclo");
 });
 
-test("orden del día: la primera casilla marcada es la 1ª", () => {
-  assert.deepEqual(R.ordenDelDia(["L-TAR", "M-MAN", "L-MAN"]), { "L-TAR": 1, "M-MAN": 1, "L-MAN": 2 });
+test("límite: 3 casillas al día (la E, 4); «Sin instalación» no cuenta", () => {
+  const tres = ["L-MAN-G", "L-MAN-C", "L-FIN-N"];
+  assert.deepEqual(R.validar(P("B", "FTX", tres.concat("L-SIN"))), []);
+  assert.ok(R.validar(P("B", "FTX", tres.concat("L-TAR-C"))).length, "B no pasa de 3");
+  assert.deepEqual(R.validar(P("E", "FTX", tres.concat("L-TAR-C"))), [], "E llega a 4");
+  assert.ok(R.validar(P("E", "FTX", tres.concat("L-TAR-C", "L-TAR-N"))).length, "E no pasa de 4");
+  assert.deepEqual(R.validar(P("B", "FTX", tres.concat("M-MAN-G", "M-MAN-C", "M-MAN-N"))), [], "el límite es por día");
+});
+
+test("validar rechaza casillas fijas, libres, repetidas y falsas", () => {
+  assert.ok(R.validar(P("B", "FTX", ["L-FIN-G"])).length, "fija de CAB");
+  assert.ok(R.validar(P("B", "FTX", ["S-TAR-G"])).length, "sábado tarde");
+  assert.ok(R.validar(P("B", "FTX", ["L-MAN-G", "L-MAN-G"])).length, "repetida");
+  assert.ok(R.validar(P("B", "FTX", ["D-MAN-G"])).length, "domingo");
+  assert.ok(R.validar(P("B", "FTX", ["L-MAN"])).length, "formato viejo");
+});
+
+test("asignación sin prioridades: una petición gana; varias = empate; vacía = uso libre", () => {
+  const r = R.asignar([P("B", "TRAINING", ["L-MAN-G", "L-MAN-C"]), P("C", "SUPPORT", ["L-MAN-G"])]);
+  assert.equal(r.casillas["L-MAN-G"].estado, "EMPATE", "el ciclo no decide");
+  assert.deepEqual(r.casillas["L-MAN-G"].candidatos, ["GT-B", "GT-C"]);
+  assert.equal(r.casillas["L-MAN-C"].ganador, "GT-B");
+  assert.equal(r.casillas["L-MAN-N"].estado, "LIBRE");
+  assert.equal(r.casillas["L-FIN-G"], undefined, "las fijas no se tocan");
+  assert.deepEqual(r.ciclos, { "GT-B": "TRAINING", "GT-C": "SUPPORT" });
+});
+
+test("sin instalación: las casillas libres de ese día quedan para Balú", () => {
+  const r = R.asignar([P("B", "FTX", ["L-MAN-G"]), P("CSS", "LFX", ["L-SIN"])]);
+  assert.deepEqual(r.sin, { L: ["GT-CSS"] });
+  assert.deepEqual(r.casillas["L-MAN-C"].candidatos, ["GT-CSS"]);
+  assert.deepEqual(r.casillas["L-MAN-G"].candidatos, [], "la asignada no");
+  assert.deepEqual(r.casillas["M-MAN-C"].candidatos, [], "otro día no");
+  const c = R.conteo([P("B", "FTX", ["L-MAN-G"]), P("CSS", "LFX", ["L-SIN"])], r, { "L-MAN-C": "GT-CSS" });
+  assert.deepEqual([c[1].obtenidas, c[1].sin], [1, ["L"]]);
 });
 
 test("logica.js está al día con reglas.js y servidor.js", () => {
@@ -60,191 +84,115 @@ test("logica.js está al día con reglas.js y servidor.js", () => {
 
 test("servidor: plazo cerrado o semana sin fijar rechaza peticiones", () => {
   const s = crearServidor(GS);
-  const p = { accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] };
+  const p = G("B", "FTX", ["L-MAN-G"]);
   assert.equal(s.post(p).error, "Semana sin fijar");
-  s.control("2026-W01", false);
+  s.control("52", false);
   assert.equal(s.post(p).error, "Plazo cerrado");
   assert.equal(s.filas("Peticiones").length, 0);
 });
 
 test("servidor: nueva, modificar, consultar y borrar", () => {
   const s = crearServidor(GS);
-  s.control("2026-W01", true);
-  let r = s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "MOUT", ventanas: ["L-MAN", "J-TAR"] });
-  assert.ok(r.ok, r.error);
-  r = s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "LFX", ventanas: ["X-MAN"] });
-  assert.ok(r.ok);
+  s.control("52", true);
+  assert.ok(s.post(G("B", "MOUT", ["L-MAN-G", "J-TAR-C"])).ok);
+  assert.ok(s.post(G("B", "LFX", ["X-MAN-N", "X-SIN"])).ok);
   assert.equal(s.filas("Peticiones").length, 1, "modificar no duplica");
   const g = s.get("GT-B");
-  assert.deepEqual(g.peticion.ventanas, ["X-MAN"]);
+  assert.deepEqual(g.peticion.ventanas, ["X-MAN-N", "X-SIN"]);
   assert.equal(g.peticion.ciclo, "LFX");
-  assert.equal(g.abierto, true);
-  s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-TAR"] });
-  assert.equal(s.filas("Peticiones").length, 2);
-  assert.ok(s.post({ accion: "borrar", unidad: "GT", cia: "B", ciclo: "LFX", ventanas: [] }).ok);
-  assert.equal(s.get("GT-B").peticion, null);
-  assert.equal(s.filas("Peticiones").length, 1);
-  assert.equal(s.hojas.Historial.getLastRow() - 1, 4, "historial guarda todo");
-});
-
-test("servidor: cada semana va aparte y se rechazan datos malos", () => {
-  const s = crearServidor(GS);
-  s.control("2026-W01", true);
-  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
-  s.control("2026-W02", true);
-  assert.equal(s.get("CAB").peticion, null);
-  assert.ok(!s.post({ accion: "guardar", unidad: "CAB", ventanas: ["L-MAN"] }).ok);
+  assert.ok(!s.post(G("B", "LFX", ["L-MAN-G", "L-MAN-C", "L-MAN-N", "L-TAR-C"])).ok, "límite en el servidor");
+  assert.ok(!s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN-G"] }).ok, "CAB ya no pide");
   assert.ok(!s.post("esto no es json").ok);
-  assert.equal(s.filas("Peticiones").length, 1);
+  assert.ok(s.post({ ...G("B", "LFX", []), accion: "borrar" }).ok);
+  assert.equal(s.get("GT-B").peticion, null);
+  assert.equal(s.hojas.Historial.getLastRow() - 1, 3, "historial guarda todo");
 });
 
-/* ---------- v2: asignación ---------- */
-const P = (cia, ciclo, ventanas) => ({ clave: cia === "CAB" || cia === "ART" ? cia : "GT-" + cia, unidad: cia === "CAB" || cia === "ART" ? cia : "GT", cia, ciclo, ventanas });
-
-test("asignación: mañana Training gana a FTX; tarde LFX gana a Training", () => {
-  const r = R.asignar([P("A", "FTX", ["L-MAN", "L-TAR"]), P("B", "TRAINING", ["L-MAN"]), P("C", "LFX", ["L-TAR"])]);
-  assert.equal(r["L-MAN"].ganador, "GT-B");
-  assert.equal(r["L-TAR"].ganador, "GT-C");
-});
-
-test("asignación: final de mañana Support primero; el resto empata", () => {
-  let r = R.asignar([P("A", "TRAINING", ["M-FIN"]), P("B", "SUPPORT", ["M-FIN"])]);
-  assert.equal(r["M-FIN"].ganador, "GT-B");
-  r = R.asignar([P("A", "TRAINING", ["M-FIN"]), P("B", "FTX", ["M-FIN"])]);
-  assert.equal(r["M-FIN"].estado, "EMPATE");
-  assert.deepEqual(r["M-FIN"].candidatos.sort(), ["GT-A", "GT-B"]);
-});
-
-test("asignación: 1.ª GT > 2.ª GT > CAB > ART > 2.ª CAB/ART; vacío = uso libre", () => {
-  let r = R.asignar([P("CAB", "", ["J-TAR"]), P("ART", "", ["J-TAR"])]);
-  assert.equal(r["J-TAR"].ganador, "CAB");
-  r = R.asignar([P("ART", "", ["J-TAR"]), P("CAB", "", ["J-TAR"]), P("A", "TRAINING", ["J-MAN", "J-TAR"])]);
-  assert.equal(r["J-TAR"].ganador, "GT-A", "2.ª de GT gana a CAB y ART (ejemplo de la tarjeta)");
-  assert.equal(r["J-MAN"].ganador, "GT-A");
-  r = R.asignar([P("A", "LFX", ["J-MAN", "J-TAR"]), P("B", "SUPPORT", ["J-TAR"])]);
-  assert.equal(r["J-TAR"].ganador, "GT-B", "1.ª de otra cía GT gana a la 2.ª, aunque tenga peor ciclo");
-  r = R.asignar([P("A", "LFX", ["L-MAN", "L-TAR"]), P("B", "TRAINING", ["L-FIN", "L-TAR"])]);
-  assert.equal(r["L-TAR"].ganador, "GT-A", "entre 2.ª de GT, decide el ciclo");
-  r = R.asignar([P("CAB", "", ["L-FIN", "L-TAR"]), P("ART", "", ["L-TAR"])]);
-  assert.equal(r["L-TAR"].ganador, "ART", "2.ª de CAB pierde con 1.ª de ART");
-  assert.equal(r["V-MAN"].estado, "LIBRE");
-  assert.equal(r["S-TAR"], undefined, "sábado tarde no se asigna");
-});
-
-test("asignación: mismo ciclo y mismo paso = empate para Balú", () => {
-  const r = R.asignar([P("A", "MOUT", ["X-MAN"]), P("D", "MOUT", ["X-MAN"]), P("E", "LFX", ["X-MAN"])]);
-  assert.equal(r["X-MAN"].estado, "EMPATE");
-  assert.deepEqual(r["X-MAN"].candidatos, ["GT-A", "GT-D"]);
-});
-
-test("asignación: cada casilla tiene un solo ganador y las fijas no se tocan", () => {
-  const cias = ["A", "B", "C", "D", "E", "CSS"];
-  const todas = R.semana().filter((c) => c.tipo !== "LIBRE").map((c) => c.id);
-  const pet = cias.map((c, i) => P(c, R.CICLOS[i % 5], todas.filter((_, j) => (j + i) % 3 === 0)));
-  pet.push(P("CAB", "", todas.filter((id) => !id.endsWith("MAN"))), P("ART", "", todas.filter((id) => id.endsWith("TAR"))));
-  const r = R.asignar(pet);
-  assert.equal(Object.keys(r).length, 17);
-  for (const [id, x] of Object.entries(r)) {
-    if (x.estado === "ASIGNADA") assert.ok(x.ganador && !x.candidatos.length, id);
-    if (x.estado === "EMPATE") assert.ok(!x.ganador && x.candidatos.length > 1, id);
-    if (id.endsWith("MAN")) assert.ok(!["CAB", "ART"].includes(x.ganador), id);
-  }
-  assert.deepEqual(R.casilla("L", "FIN").fijas, { G: "CAB" });
-});
-
-test("conteo: pedidas, 1.ª/2.ª, obtenidas y empates", () => {
-  const pet = [P("A", "MOUT", ["L-MAN", "L-FIN"]), P("B", "MOUT", ["L-MAN"])];
-  const r = R.asignar(pet);
-  let c = R.conteo(pet, r, {});
-  assert.deepEqual([c[0].pedidas, c[0].primeras, c[0].segundas, c[0].obtenidas, c[0].empates], [2, 1, 1, 1, 1]);
-  c = R.conteo(pet, r, { "L-MAN": "GT-B" });
-  assert.deepEqual([c[0].obtenidas, c[1].obtenidas], [1, 1]);
-});
-
-test("servidor: cerrar el plazo asigna; Balú decide el empate; la web lo ve", () => {
+test("servidor: cerrar el plazo asigna; Balú decide en la Hoja; la web lo ve", () => {
   const s = crearServidor(GS);
-  s.control("2026-W01", true);
-  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
-  s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "MOUT", ventanas: ["L-MAN"] });
-  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  s.control("52", true);
+  s.post(G("B", "MOUT", ["L-MAN-G", "M-FIN-G"]));
+  s.post(G("C", "LFX", ["L-MAN-G"]));
+  s.post(G("E", "FTX", ["L-SIN"]));
   assert.equal(s.get("").asignacion, null, "con plazo abierto no hay asignación");
   s.editar("Control", 2, 2, false);
   let a = s.get("").asignacion;
-  assert.equal(a["L-MAN"], "EMPATE");
-  assert.equal(a["M-FIN"], "CAB");
-  assert.equal(a["S-FIN"], "");
-  const filaLMan = s.hojas["Asignación"].getRange(4, 1, 17, 9).getValues().findIndex((f) => f[0] === "L-MAN") + 4;
-  s.editar("Asignación", filaLMan, 9, "B");
+  assert.equal(a["L-MAN-G"], "EMPATE");
+  assert.equal(a["M-FIN-G"], "B");
+  assert.equal(a["L-MAN-C"], "");
+  assert.equal(a["SIN-L"], "E");
+  assert.deepEqual([a["CICLO-B"], a["CICLO-C"], a["CICLO-E"]], ["MOUT", "LFX", "FTX"]);
+  s.editar("Asignación", fila(s, "L-MAN-G"), 8, "C");
+  s.editar("Asignación", fila(s, "L-MAN-N"), 8, "E");
   a = s.get("").asignacion;
-  assert.equal(a["L-MAN"], "B");
-  const conteo = s.hojas.Conteo.getRange(4, 1, 3, 8).getValues();
-  assert.deepEqual(conteo.map((f) => [f[0], f[5]]), [["A", 0], ["B", 1], ["CAB", 1]]);
-  const rej = s.hojas.Rejilla.getRange(5, 1, 9, 9).getValues();
-  assert.equal(rej[0][2], "B", "Rejilla: lunes mañana = B tras la decisión");
-  assert.equal(rej[3][3], "CAB", "Rejilla: martes final de mañana, lote G pedido por CAB");
-  assert.equal(rej[3][6], "", "Rejilla: viernes final de mañana, lote G sin pedir");
-  assert.equal(rej[4][3], "CAB", "Rejilla: martes final de mañana, C fija de CAB");
-  assert.equal(rej[3][2], "CAB", "Rejilla: lunes final de mañana, G fija de CAB");
-  assert.equal(rej[6][7], "Uso libre", "Rejilla: sábado tarde libre");
-  // Reasignar conserva la decisión de Balú
-  s.hojas.Control.getRange("B2").setValue(false);
+  assert.deepEqual([a["L-MAN-G"], a["L-MAN-N"]], ["C", "E"]);
+  const conteo = s.hojas.Conteo.getRange(4, 1, 3, 7).getValues();
+  assert.deepEqual(conteo.map((f) => [f[0], f[3]]), [["B", 1], ["C", 1], ["E", 1]]);
+  const rej = s.hojas.Rejilla.getRange(5, 1, 10, 8).getValues();
+  assert.equal(rej[0][2], "C (LFX)", "Rejilla: lunes mañana Gym = C con su ciclo");
+  assert.equal(rej[3][2], "CAB", "Rejilla: lunes final de mañana Gym fija");
+  assert.equal(rej[8][7], "Uso libre", "Rejilla: sábado tarde libre");
+  assert.equal(rej[9][2], "E", "Rejilla: sin instalación el lunes");
+  // Reasignar conserva las decisiones de Balú
   s.editar("Control", 2, 2, false);
-  assert.equal(s.get("").asignacion["L-MAN"], "B");
+  assert.equal(s.get("").asignacion["L-MAN-G"], "C");
+});
+
+test("Balú decide desde la web con su clave: empates y casillas libres", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.post(G("CSS", "MOUT", ["L-MAN-G"]));
+  s.post(G("E", "FTX", ["L-SIN"]));
+  s.editar("Control", 2, 2, false);
+  const g = s.get("");
+  assert.deepEqual(g.decidibles["L-MAN-G"], ["B", "CSS"]);
+  assert.deepEqual(g.decidibles["L-FIN-N"], ["E"], "casilla libre del lunes para la E");
+  assert.equal(g.decidibles["M-MAN-G"], undefined);
+  assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "E" }).error, "Compañía no válida");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN-G", ganador: "B" }).error, "Esa casilla no se decide");
+  let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "CSS" });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.asignacion["L-MAN-G"], "CSS");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-N", ganador: "E" });
+  assert.equal(r.asignacion["L-FIN-N"], "E");
+  assert.equal(s.get("", "52").historico.asignacion["L-FIN-N"], "E", "archivado");
+  assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "" }).ok, "deshacer");
+  assert.equal(s.get("").asignacion["L-MAN-G"], "EMPATE");
+  s.control("52", false, "");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta", "sin clave fijada, nadie decide");
 });
 
 test("histórico: cada semana cerrada queda en Archivo y se puede consultar", () => {
   const s = crearServidor(GS);
   s.control("51", true);
-  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
-  s.post({ accion: "guardar", unidad: "GT", cia: "B", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
   s.editar("Control", 2, 2, false);
-  const fila = s.hojas["Asignación"].getRange(4, 1, 17, 9).getValues().findIndex((f) => f[0] === "L-MAN") + 4;
-  s.editar("Asignación", fila, 9, "A");
   s.control("52", true);
-  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  s.post(G("C", "FTX", ["M-FIN-G"]));
   s.editar("Control", 2, 2, false);
+  const n = s.hojas.Archivo.getLastRow();
   s.editar("Control", 2, 2, false); // reasignar no duplica
+  assert.equal(s.hojas.Archivo.getLastRow(), n);
   s.control("53", true);
   const r = s.get("", "51");
   assert.deepEqual(r.semanas, ["52", "51"]);
   assert.equal(r.asignacion, null, "semana 53 abierta: sin resultado actual");
-  assert.equal(r.historico.asignacion["L-MAN"], "A", "la decisión de Balú queda archivada");
-  assert.equal(s.get("", "52").historico.asignacion["M-FIN"], "CAB");
-  assert.equal(s.hojas.Archivo.getLastRow() - 1, 34, "17 casillas por semana, sin duplicar");
+  assert.equal(r.historico.asignacion["L-MAN-G"], "B");
+  assert.equal(r.historico.asignacion["CICLO-B"], "MOUT");
+  assert.equal(s.get("", "52").historico.asignacion["M-FIN-G"], "C");
   assert.equal(s.get("", "40").historico.asignacion, null);
-});
-
-test("empates: Balú decide con su clave; nadie más puede", () => {
-  const s = crearServidor(GS);
-  s.control("52", true, "tigre");
-  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
-  s.post({ accion: "guardar", unidad: "GT", cia: "D", ciclo: "MOUT", ventanas: ["L-MAN"] });
-  s.editar("Control", 2, 2, false);
-  let g = s.get("");
-  assert.deepEqual(g.empates, { "L-MAN": ["A", "D"] });
-  assert.equal(g.asignacion["L-MAN"], "EMPATE");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN", ganador: "A" }).error, "Clave incorrecta");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN", ganador: "B" }).error, "Unidad no empatada");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN", ganador: "A" }).error, "No hay empate en esa casilla");
-  const r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN", ganador: "D" });
-  assert.ok(r.ok, r.error);
-  assert.equal(r.asignacion["L-MAN"], "D");
-  assert.equal(s.get("", "52").historico.asignacion["L-MAN"], "D", "archivado");
-  assert.equal(s.hojas.Rejilla.getRange(5, 3).getValue(), "D", "rejilla actualizada");
-  assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN", ganador: "" }).ok, "deshacer");
-  assert.equal(s.get("").asignacion["L-MAN"], "EMPATE");
-  s.control("52", false, "");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN", ganador: "A" }).error, "Clave incorrecta", "sin clave fijada, nadie decide");
 });
 
 test("resetear: borra peticiones, asignación y archivo de la semana; conserva otras semanas e historial", () => {
   const s = crearServidor(GS);
   s.control("51", true);
-  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
   s.editar("Control", 2, 2, false);
   s.control("52", true);
-  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["L-MAN"] });
-  s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-FIN"] });
+  s.post(G("C", "FTX", ["L-MAN-G"]));
+  s.post(G("E", "FTX", ["L-FIN-C"]));
   s.editar("Control", 2, 2, false);
   const hist = s.hojas.Historial.getLastRow();
   assert.equal(s.ejecutar("resetear_", "52"), 2);
@@ -253,7 +201,7 @@ test("resetear: borra peticiones, asignación y archivo de la semana; conserva o
   assert.equal(s.filas("Peticiones").length, 1, "la semana 51 sigue");
   assert.equal(s.hojas.Historial.getLastRow(), hist + 1, "historial anota el reseteo");
   s.control("52", true);
-  assert.ok(s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-FIN"] }).ok, "se puede volver a pedir");
+  assert.ok(s.post(G("E", "FTX", ["L-FIN-C"])).ok, "se puede volver a pedir");
 });
 
 test("cargador: descarga logica.js de GitHub, guarda copia y funciona sin red", () => {
@@ -278,9 +226,9 @@ test("cargador: descarga logica.js de GitHub, guarda copia y funciona sin red", 
   s.ejecutar("instalar");
   assert.deepEqual(activadores.sort(), ["alAbrir:abrir", "alEditar:editar"], "sin activadores duplicados");
   s.control("52", true);
-  assert.ok(s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] }).ok);
+  assert.ok(s.post(G("B", "FTX", ["M-FIN-G"])).ok);
   s.editar("Control", 2, 2, false);
-  assert.equal(s.get("").asignacion["M-FIN"], "CAB", "onEdit vía activador alEditar");
+  assert.equal(s.get("").asignacion["M-FIN-G"], "B", "onEdit vía activador alEditar");
   // Sin red y sin caché: usa la copia
   red = false; for (const k in cache) delete cache[k];
   const s2 = crearServidor(CARGADOR, extra);

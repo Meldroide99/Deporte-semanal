@@ -1,46 +1,43 @@
-# SPEC Web de peticiones de deporte v1 (aprobado 17-12-2026)
+# SPEC Web de peticiones de deporte v4 (rediseño, Balú 18-12-2026)
 
 ## Objetivo
-Cada jefe pide ventanas de deporte desde el móvil, con QR o enlace.
-Al cerrar el plazo, el sistema asigna con las reglas de deporte semanal.
-Balú solo abre y cierra el plazo y resuelve empates.
+Cada jefe de compañía pide instalaciones desde el móvil, con QR o enlace.
+Al cerrar el plazo, cada casilla pedida por una sola compañía se asigna.
+Balú desconflicta lo demás desde la web o la Hoja.
 
 ## Cómo funciona
 ```
-Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación con reglas → Resultado en la web
+Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación → Balú decide → Resultado en la web
 ```
 
 ## Entra
-- Web estática en GitHub Pages. Una sola página, en español, para móvil.
-- Entrada sin contraseña: el jefe elige su unidad en una lista. GT (compañías A, B, C, D, E, CSS), CAB, ART.
-- Cada jefe de GT declara su ciclo de la semana al entrar. Balú confía en ellos. El Conteo muestra el ciclo declarado.
-- La unidad puede modificar o borrar su petición mientras el plazo esté abierto. Cuenta la última versión.
-- Pedir: las 6 mañanas de GT y los 11 lotes. Las casillas fijas se ven, pero no se piden.
-- Hoja de Google con pestañas: Control, Peticiones, Asignación, Conteo.
-- Control: Balú marca la semana, «Plazo abierto» sí/no.
-- Al cerrar el plazo, Apps Script aplica el orden: 1.ª GT por ciclo > 2.ª GT por ciclo > CAB > ART > 2.ª CAB > 2.ª ART > «Uso libre».
-- Empates: quedan marcados en amarillo. Balú elige en la Hoja.
-- La web muestra la asignación final a todos.
+- Piden solo las compañías B, C, E y CSS. CAB y ART no piden; sus fijas se ven.
+- Instalaciones: Gym, Cardio y Granero. Cada una se pide por separado en cada ventana.
+- Ventanas: mañana 07:30–09:30, final de mañana 10:30–12:00, tarde 15:30–17:00 (L–S; sábado tarde, uso libre).
+- Horario: Gym 05:00–23:00, Cardio 05:10–23:00, Granero 05:30–20:00.
+- Límite: 3 casillas por día en total; la E, 4.
+- Cada compañía declara su ciclo. El ciclo no decide: sale en pequeño junto a la compañía en el resultado.
+- «Sin instalación»: una casilla por día, al pie del día. No cuenta para el límite.
+- Vista vertical por día, altura proporcional a la duración. Uso libre en gris, cerrado rayado, fijas con escudo.
+- Petición modificable hasta el cierre. Cuenta la última versión.
+
+## Asignación (sin prioridades)
+1. Una sola compañía pide la casilla → es suya.
+2. Varias la piden → empate en amarillo; decide Balú.
+3. Nadie la pide → «Uso libre». Si ese día alguna compañía marcó «Sin instalación», Balú puede dársela.
 
 ## No entra
-- Usuarios, códigos o contraseñas.
+- Usuarios, códigos o contraseñas (salvo la Clave de Balú, solo en Control!B3).
 - Notion.
 - Cambios de las casillas fijas.
-- Peticiones de domingo y sábado tarde (uso libre siempre).
 
 ## Reglas duras
-- El repositorio es público: solo lleva la web, nunca peticiones.
+- El repositorio es público: solo lleva la web, nunca peticiones ni claves.
 - Las casillas fijas nunca cambian.
-- Un lote nunca se parte.
-- Cada casilla tiene una sola unidad o «Uso libre».
+- Cada casilla tiene una sola compañía o «Uso libre».
 - Se asigna al cerrar el plazo, no por orden de llegada.
 
-## Versiones
-- v1: web de petición + Hoja con Peticiones + abrir y cerrar plazo.
-- v2: asignación automática + Conteo + resultado en la web. Orden: 1.ª GT (ciclo) > 2.ª GT (ciclo) > CAB > ART > 2.ª CAB > 2.ª ART > «Uso libre».
-- v3: Excel y PDF con el estilo aprobado + cartel con QR.
-
 ## Cómo sabremos que funciona
-1. Test automático del algoritmo con 3 semanas de prueba: fijas intactas, lotes enteros, un ocupante por casilla, orden correcto.
-2. Prueba real con una Hoja de pruebas: 8 peticiones desde el móvil, cierre de plazo, resultado correcto.
-3. Balú revisa la web en el móvil y la da por buena.
+1. `npm test`: reglas, límite 3/4, empates, «Sin instalación», servidor, histórico y reseteo.
+2. `npm run test:web`: móvil simulado; proporciones, límite, envío, decisión de Balú, impresión.
+3. Balú revisa la web en el móvil con una semana real y la da por buena.

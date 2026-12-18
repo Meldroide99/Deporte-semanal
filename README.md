@@ -40,7 +40,7 @@ La web muestra la asignación a todos, con un selector para ver semanas pasadas.
 | Archivo | Qué es |
 | --- | --- |
 | `index.html`, `estilo.css`, `app.js` | La web |
-| `reglas.js` | Ventanas, lotes y casillas fijas. Fuente única |
+| `reglas.js` | Ventanas, instalaciones, fijas, límite y asignación. Fuente única |
 | `config.js` | Dirección de la Hoja. Vacía = modo prueba |
 | `apps-script/servidor.js` | Lógica de la Hoja |
 | `apps-script/logica.js` | Lógica completa que descarga la Hoja. Se genera con `npm run generar` |

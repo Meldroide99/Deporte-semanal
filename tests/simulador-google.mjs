@@ -33,7 +33,7 @@ class Hoja {
   deleteRow(f) { this.celdas.splice(f - 1, 1); }
   setFrozenRows() {} setColumnWidth() {}
   getName() { return this.nombre; }
-  setRowHeight() {} setHiddenGridlines() {} getMaxRows() { return 30; }
+  setRowHeight() {} setHiddenGridlines() {} getMaxRows() { return 30; } getMaxColumns() { return 26; }
   clear() { this.celdas = []; }
 }
 

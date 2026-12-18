@@ -5,7 +5,8 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, semana: "", abierto: false, ocupado: false, dia: hoyDia() };
+  function hoyDia() { const n = new Date().getDay(); return R.DIAS[n >= 1 && n <= 6 ? n - 1 : 0]; }
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -58,14 +59,12 @@
   }
 
   /* ---------- Pintado ---------- */
-  function cabDia(d, fechas, cls) {
-    const s = document.createElement(cls === "div" ? "div" : "span");
-    s.className = "dia";
-    s.title = R.DIAS_LARGO[d];
-    s.textContent = d;
-    if (fechas) { const n = document.createElement("small"); n.textContent = fechas.dias[d]; s.append(" ", n); }
-    return s;
-  }
+  const PPM = 0.55; // píxeles por minuto: la altura de cada tramo es proporcional a su duración
+  const M = R.minutos;
+  const alto = (a, b) => (M(b) - M(a)) * PPM;
+  const arriba = (h) => (M(h) - M(R.DIA_INI)) * PPM;
+  const ALTO_DIA = alto(R.DIA_INI, R.DIA_FIN);
+
   function chip(texto, activo, alPulsar) {
     const b = document.createElement("button");
     b.type = "button";
@@ -75,98 +74,151 @@
     b.onclick = alPulsar;
     return b;
   }
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+  function bandera(cia) {
+    const img = el("img", "bandera"); img.src = "img/banderas/" + cia + ".webp"; img.alt = ""; return img;
+  }
+  function escudo(u) {
+    const img = el("img", "escudo"); img.src = "img/banderas/" + u + ".webp"; img.alt = ""; return img;
+  }
+  /** Bandera o escudo + nombre. clave: "GT-B", "CAB"… */
+  function etiquetaUnidad(clave) {
+    const f = document.createDocumentFragment();
+    if (clave.indexOf("GT-") === 0) f.append(bandera(clave.slice(3)), el("span", "nom", clave.slice(3)));
+    else f.append(escudo(clave), el("span", "nom u-" + clave, clave));
+    return f;
+  }
 
   function pintarUnidad() {
-    const cias = $("cias"), otras = $("otras"), ciclos = $("ciclos");
-    cias.replaceChildren(...R.CIAS_GT.map((c) => {
-      const b = chip("", est.unidad === "GT" && est.cia === c, () => elegirUnidad("GT", c));
+    $("cias").replaceChildren(...R.CIAS_GT.map((c) => {
+      const b = chip("", est.cia === c, () => elegirUnidad("GT", c));
       b.classList.add("cia");
       b.setAttribute("aria-label", "Compañía " + c);
-      const img = document.createElement("img");
-      img.src = "img/banderas/" + c + ".webp"; img.alt = ""; img.width = 48; img.height = 32;
-      const t = document.createElement("span"); t.textContent = c;
-      b.append(img, t);
+      const img = bandera(c); img.width = 48; img.height = 32;
+      b.append(img, el("span", "", c));
       return b;
     }));
-    otras.replaceChildren(...["CAB", "ART"].map((u) => {
-      const b = chip("", est.unidad === u, () => elegirUnidad(u, ""));
-      b.classList.add("arma");
-      b.appendChild(etiquetaUnidad(u));
-      return b;
-    }));
-    $("bloque-ciclo").hidden = est.unidad !== "GT";
-    ciclos.replaceChildren(...R.CICLOS.map((c) => chip(R.CICLOS_LARGO[c], est.ciclo === c, () => {
+    $("bloque-ciclo").hidden = !est.unidad;
+    $("ciclos").replaceChildren(...R.CICLOS.map((c) => chip(R.CICLOS_LARGO[c], est.ciclo === c, () => {
       if (!est.abierto) return;
       est.ciclo = c; recordar(); pintarUnidad(); pintarBarra();
     })));
   }
 
-  function pintarRejilla() {
-    const g = $("rejilla");
-    g.classList.toggle("solo-lectura", !est.abierto);
-    const nodos = [document.createElement("span")];
-    const fechas = R.fechasSemana(est.semana);
-    for (const d of R.DIAS) nodos.push(cabDia(d, fechas));
-    const orden = R.ordenDelDia(est.sel);
+  /** Pestañas de días (L–S) con su número. cuenta: {L: 2} opcional. */
+  function pintarDias(contenedor, fechas, cuenta) {
+    contenedor.replaceChildren(...R.DIAS.map((d) => {
+      const b = chip("", est.dia === d, () => { est.dia = d; pintar(); });
+      b.classList.add("dia-tab");
+      b.setAttribute("aria-label", R.DIAS_LARGO[d]);
+      b.append(el("b", "", d));
+      if (fechas) b.append(el("small", "", String(fechas.dias[d])));
+      if (cuenta && cuenta[d]) b.append(el("i", "punto", String(cuenta[d])));
+      return b;
+    }));
+  }
+
+  /** Eje de horas: 05 … 23. */
+  function eje() {
+    const e = el("div", "eje");
+    const cuerpo = el("div", "eje-cuerpo"); cuerpo.style.height = ALTO_DIA + "px";
+    for (let h = M(R.DIA_INI) / 60; h <= M(R.DIA_FIN) / 60; h++) {
+      const t = el("span", "", String(h).padStart(2, "0"));
+      t.style.top = (h * 60 - M(R.DIA_INI)) * PPM + "px";
+      cuerpo.appendChild(t);
+    }
+    e.append(el("div", "eje-cab"), cuerpo);
+    return e;
+  }
+
+  /** Tramos de una instalación en un día: cerrado, uso libre o ventana. */
+  function tramos(dia, ins) {
+    const [abre, cierra] = R.HORARIO[ins];
+    const res = [];
+    if (M(abre) > M(R.DIA_INI)) res.push({ tipo: "cerrado", ini: R.DIA_INI, fin: abre });
+    let t = abre;
     for (const v of R.VENTANAS) {
-      const e = document.createElement("span");
-      e.className = "ven";
-      e.innerHTML = "<b>" + v.nombre + "</b>" + v.horas;
-      nodos.push(e);
-      for (const d of R.DIAS) {
-        const c = R.casilla(d, v.id);
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "celda";
-        b.dataset.id = c.id;
-        const nombre = R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase();
-        if (c.tipo === "LIBRE") {
-          b.classList.add("libre"); b.textContent = "Libre"; b.disabled = true;
-          b.setAttribute("aria-label", nombre + ": uso libre");
-        } else {
-          const lote = document.createElement("span");
-          lote.textContent = c.tipo === "MAN" ? "G·C·N" : c.inst.join("·");
-          b.appendChild(lote);
-          for (const [i, u] of Object.entries(c.fijas)) {
-            const f = document.createElement("span");
-            f.className = "fija " + u; f.textContent = u + " " + i;
-            b.appendChild(f);
-          }
-          const puede = R.pedible(est.unidad, c);
-          const pedida = est.sel.includes(c.id);
-          b.setAttribute("aria-pressed", pedida ? "true" : "false");
-          b.disabled = !puede || (!est.abierto && !pedida);
-          if (pedida && orden[c.id] > 1) {
-            const o = document.createElement("span");
-            o.className = "orden"; o.textContent = orden[c.id] + "ª";
-            b.appendChild(o);
-          }
-          b.setAttribute("aria-label", nombre + ": " + (c.tipo === "MAN" ? "G, C y N" : c.inst.join(" y ")) + (pedida ? ", pedida" : ""));
-          b.onclick = () => alternar(c.id);
+      if (M(v.ini) >= M(cierra)) break;
+      if (M(v.ini) > M(t)) res.push({ tipo: "libre", ini: t, fin: v.ini });
+      const c = R.casilla(dia, v.id, ins);
+      res.push(c.tipo === "LIBRE" ? { tipo: "libre", ini: v.ini, fin: v.fin } : { tipo: "ventana", ini: v.ini, fin: v.fin, c, v });
+      t = v.fin;
+    }
+    if (M(cierra) > M(t)) res.push({ tipo: "libre", ini: t, fin: cierra });
+    if (M(cierra) < M(R.DIA_FIN)) res.push({ tipo: "cerrado", ini: cierra, fin: R.DIA_FIN });
+    // Une tramos libres seguidos (sábado tarde).
+    return res.reduce((a, x) => { const u = a[a.length - 1]; if (u && u.tipo === "libre" && x.tipo === "libre") u.fin = x.fin; else a.push({ ...x }); return a; }, []);
+  }
+
+  /**
+   * Columna vertical de un día. pintaVentana(bloque, tramo) rellena cada ventana pedible o fija.
+   * pie: nodo para «Sin instalación».
+   */
+  function columnaDia(dia, fechas, pintaVentana, pie) {
+    const col = el("div", "dia-v"); col.dataset.dia = dia;
+    const cab = el("div", "dia-cab", R.DIAS_LARGO[dia]);
+    if (fechas) cab.append(" ", el("small", "", String(fechas.dias[dia])));
+    const ins = el("div", "ins-cab");
+    for (const i of R.INST) ins.append(el("span", "", R.INST_LARGO[i]));
+    const pistas = el("div", "pistas"); pistas.style.height = ALTO_DIA + "px";
+    for (const i of R.INST) {
+      const p = el("div", "pista");
+      for (const t of tramos(dia, i)) {
+        const b = el(t.tipo === "ventana" && t.c.tipo === "PEDIBLE" ? "button" : "div", "tramo " + t.tipo);
+        b.style.top = arriba(t.ini) + "px";
+        b.style.height = alto(t.ini, t.fin) + "px";
+        if (t.tipo === "libre" && alto(t.ini, t.fin) >= 26) b.append(el("span", "rot", "Uso libre"));
+        if (t.tipo === "cerrado" && alto(t.ini, t.fin) >= 26) b.append(el("span", "rot", "Cerrado"));
+        if (t.tipo === "ventana") {
+          if (t.c.tipo === "FIJA") { b.classList.add("fija", t.c.fija); b.append(etiquetaUnidad(t.c.fija)); b.setAttribute("aria-label", R.INST_LARGO[i] + ", " + t.v.nombre.toLowerCase() + ": " + t.c.fija); }
+          else { b.type = "button"; b.dataset.id = t.c.id; pintaVentana(b, t); }
         }
-        nodos.push(b);
+        p.appendChild(b);
       }
+      pistas.appendChild(p);
     }
-    g.replaceChildren(...nodos);
+    col.append(cab, ins, pistas);
+    if (pie) col.appendChild(pie);
+    return col;
   }
 
-  function etiquetaUnidad(clave) {
-    const f = document.createDocumentFragment();
-    if (clave.indexOf("GT-") === 0) {
-      const cia = clave.slice(3);
-      const img = document.createElement("img");
-      img.src = "img/banderas/" + cia + ".webp"; img.alt = ""; img.className = "bandera";
-      const t = document.createElement("span"); t.textContent = cia;
-      f.append(img, t);
-    } else {
-      const img = document.createElement("img");
-      img.src = "img/banderas/" + clave + ".webp"; img.alt = ""; img.className = "escudo";
-      const t = document.createElement("span"); t.textContent = clave; t.className = "u-" + clave;
-      f.append(img, t);
-    }
-    return f;
+  /* --- Petición: un día cada vez --- */
+  function pintarPeticion() {
+    const fechas = R.fechasSemana(est.semana);
+    const n = R.porDia(est.sel);
+    const cuenta = {};
+    for (const d of R.DIAS) cuenta[d] = (n[d] || 0) + (est.sel.includes(d + "-SIN") ? 1 : 0);
+    pintarDias($("dias-pedir"), fechas, cuenta);
+    const d = est.dia;
+    const lim = R.limite(est.cia);
+    $("cupo").textContent = (n[d] || 0) + " / " + lim;
+    $("cupo").classList.toggle("lleno", (n[d] || 0) >= lim);
+    const mia = R.clave(est.unidad, est.cia);
+    const pinta = (b, t) => {
+      const pedida = est.sel.includes(t.c.id);
+      b.classList.add("pedible");
+      b.setAttribute("aria-pressed", pedida ? "true" : "false");
+      b.setAttribute("aria-label", R.INST_LARGO[t.c.inst] + ", " + t.v.nombre.toLowerCase() + (pedida ? ", pedida" : ""));
+      b.disabled = !est.abierto && !pedida;
+      if (pedida) b.append(etiquetaUnidad(mia));
+      else b.append(el("span", "horas", t.v.horas));
+      b.onclick = () => alternar(t.c.id);
+    };
+    const sinId = d + "-SIN";
+    const pie = el("button", "sin-inst");
+    pie.type = "button";
+    pie.dataset.id = sinId;
+    pie.setAttribute("aria-pressed", est.sel.includes(sinId) ? "true" : "false");
+    pie.disabled = !est.abierto && !est.sel.includes(sinId);
+    pie.append(el("i", "caja"), el("span", "", "Sin instalación"));
+    pie.onclick = () => alternar(sinId);
+    const v = $("vertical-pedir");
+    v.classList.toggle("solo-lectura", !est.abierto);
+    v.replaceChildren(eje(), columnaDia(d, fechas, pinta, pie));
   }
 
+  /* --- Resultado: todos los días (en el móvil, uno cada vez) --- */
   function pintarSelector() {
     const sel = $("sel-semana");
     const lista = [];
@@ -187,60 +239,54 @@
     const a = vista.asignacion || {};
     $("t-asig").textContent = $("sel-semana").hidden ? "Asignación · semana " + vista.semana : "Asignación";
     const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
-    const g = $("asig");
-    const nodos = [];
-    const pon = (el, fila, col, alto) => { el.style.gridRow = fila + " / span " + (alto || 1); el.style.gridColumn = String(col); nodos.push(el); return el; };
-    const span = (cls, txt) => { const e = document.createElement("div"); e.className = cls; if (txt != null) e.textContent = txt; return e; };
     const fechas = R.fechasSemana(vista.semana);
-    R.DIAS.forEach((d, k) => pon(cabDia(d, fechas, "div"), 1, 3 + k));
-    R.VENTANAS.forEach((v, w) => {
-      const top = 2 + w * 3;
-      const ve = pon(span("ven"), top, 1, 3);
-      ve.innerHTML = "<b>" + v.nombre + "</b>" + v.horas;
-      R.INST.forEach((ins, i) => pon(span("ins", ins), top + i, 2));
-      R.DIAS.forEach((d, k) => {
-        const c = R.casilla(d, v.id), col = 3 + k;
-        const etiqueta = (nombre) => R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase() + ", " + nombre;
-        if (c.tipo === "LIBRE") { const e = pon(span("r libre", "Libre"), top, col, 3); e.setAttribute("aria-label", etiqueta("uso libre")); return; }
-        const r = a[c.id] || "";
-        const ganador = r === "" || r === "EMPATE" ? "" : (r === "CAB" || r === "ART" ? r : "GT-" + r);
-        const celdaGanador = (fila, alto, insts) => {
-          const e = pon(span("r"), fila, col, alto);
-          if (r === "") { e.classList.add(c.tipo === "MAN" ? "libre" : "lote"); e.textContent = c.tipo === "MAN" ? "Libre" : ""; }
-          else if (r === "EMPATE") { e.classList.add("empate"); e.textContent = "…"; }
-          else { e.classList.add(ganador.indexOf("GT-") === 0 ? "gt" : ganador); e.appendChild(etiquetaUnidad(ganador)); if (ganador === mia) e.classList.add("mia"); }
-          e.setAttribute("aria-label", etiqueta(insts + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r)));
-          const emp = !est.vista && est.empates && est.empates[c.id];
-          if (emp) {
-            e.classList.add("decidible"); e.tabIndex = 0; e.setAttribute("role", "button");
-            e.dataset.casilla = c.id;
-            e.onclick = () => abrirBocadillo(e, c.id, emp, r);
-          }
-        };
-        if (c.tipo === "MAN") { celdaGanador(top, 3, "G, C y N"); return; }
-        R.INST.forEach((ins, i) => {
-          const fija = c.fijas[ins];
-          if (fija) { const e = pon(span("r " + fija), top + i, col); e.appendChild(etiquetaUnidad(fija)); if (fija === mia) e.classList.add("mia"); e.setAttribute("aria-label", etiqueta(ins + ": " + fija)); }
-          else celdaGanador(top + i, 1, ins);
-        });
-      });
-    });
-    g.replaceChildren(...nodos);
+    pintarDias($("dias-asig"), fechas);
+    const dec = !est.vista && est.decidibles ? est.decidibles : {};
+    const ciclo = (cia) => a["CICLO-" + cia] ? R.CICLOS_LARGO[a["CICLO-" + cia]] || a["CICLO-" + cia] : "";
+    const conCiclo = (cia) => { const f = etiquetaUnidad("GT-" + cia); const c = ciclo(cia); if (c) f.append(el("small", "ciclo", c)); return f; };
+    const pinta = (b, t) => {
+      const r = a[t.c.id] || "";
+      const nombre = R.DIAS_LARGO[t.c.dia] + ", " + t.v.nombre.toLowerCase() + ", " + R.INST_LARGO[t.c.inst];
+      b.disabled = true;
+      if (r === "") { b.classList.add("vacia"); b.append(el("span", "rot", "Uso libre")); }
+      else if (r === "EMPATE") { b.classList.add("empate"); for (const c of dec[t.c.id] || []) b.append(bandera(c)); if (!dec[t.c.id]) b.append(el("span", "rot", "Pendiente")); }
+      else { b.classList.add("gt"); b.append(conCiclo(r)); if ("GT-" + r === mia) b.classList.add("mia"); }
+      b.setAttribute("aria-label", nombre + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
+      const cand = dec[t.c.id];
+      if (cand) {
+        b.disabled = false;
+        b.classList.add("decidible");
+        if (r === "") b.append(el("i", "mas", "+"));
+        b.onclick = () => abrirBocadillo(b, t.c.id, cand, r === "EMPATE" ? "" : r);
+      }
+    };
+    const dias = el("div", "dias-v");
+    for (const d of R.DIAS) {
+      const lista = (a["SIN-" + d] || "").split(",").filter(Boolean);
+      const pie = el("div", "sin-res");
+      pie.append(el("span", "rot", "Sin instalación"));
+      for (const c of lista) { const s = el("span", "sin-cia"); s.append(conCiclo(c)); pie.append(s); }
+      if (!lista.length) pie.append(el("span", "nadie", "—"));
+      const col = columnaDia(d, fechas, pinta, pie);
+      col.classList.toggle("activo", d === est.dia);
+      dias.appendChild(col);
+    }
+    $("asig").replaceChildren(eje(), dias);
   }
 
-  /* ---------- Bocadillo de empate (solo Balú, con su clave) ---------- */
+  /* ---------- Bocadillo: Balú decide empates y da casillas libres (con su clave) ---------- */
   const CLAVE_BALU = "deporte-clave-balu";
   function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); setTimeout(() => { b.hidden = true; }, 250); }
   function abrirBocadillo(celda, casilla, candidatos, actual) {
     const b = $("bocadillo");
-    const [d, v] = casilla.split("-");
+    const [d, v, ins] = casilla.split("-");
     const nodos = [];
     const t = document.createElement("div"); t.className = "b-titulo";
-    t.textContent = R.DIAS_LARGO[d] + " · " + R.VENTANAS.find((x) => x.id === v).nombre;
+    t.textContent = R.DIAS_LARGO[d] + " · " + R.VENTANAS.find((x) => x.id === v).nombre + " · " + R.INST_LARGO[ins];
     nodos.push(t);
     const fila = document.createElement("div"); fila.className = "b-opciones";
     for (const cand of candidatos) {
-      const clave = cand === "CAB" || cand === "ART" ? cand : "GT-" + cand;
+      const clave = "GT-" + cand;
       const o = chip("", actual === cand, () => decidir(casilla, actual === cand ? "" : cand));
       o.classList.add("cia");
       o.setAttribute("aria-label", "Dar a " + cand);
@@ -282,9 +328,9 @@
         avisar(r.error || "No guardado");
         return;
       }
-      est.asignacion = r.asignacion; est.empates = r.empates || est.empates; est.semanas = r.semanas || est.semanas;
+      est.asignacion = r.asignacion; est.decidibles = r.decidibles || est.decidibles; est.semanas = r.semanas || est.semanas;
       cerrarBocadillo(); pintarAsignacion();
-      avisar(ganador ? "Asignada a " + ganador : "Empate de nuevo");
+      avisar(ganador ? "Asignada a " + ganador : "Sin asignar");
     } catch (e) { avisar("Sin conexión"); }
   }
 
@@ -310,7 +356,8 @@
     const cambios = !g || !igual(g.ventanas, est.sel) || (est.unidad === "GT" && g.ciclo !== est.ciclo);
     const falta = est.unidad === "GT" && !est.ciclo;
     const n = est.sel.length;
-    $("resumen").textContent = falta ? "Falta el ciclo" : n === 0 ? "Ninguna ventana" : n === 1 ? "1 ventana" : n + " ventanas";
+    const nc = est.sel.filter((id) => !/-SIN$/.test(id)).length;
+    $("resumen").textContent = falta ? "Falta el ciclo" : n === 0 ? "Nada marcado" : nc === 1 ? "1 instalación" : nc + " instalaciones";
     const enviarB = $("enviar");
     enviarB.textContent = !g ? "Enviar" : cambios ? "Guardar cambios" : "Enviada";
     enviarB.disabled = est.ocupado || falta || !cambios || n === 0;
@@ -333,7 +380,7 @@
   function pintar() {
     pintarEstado(); pintarUnidad(); pintarAsignacion();
     $("bloque-ventanas").hidden = !est.unidad;
-    if (est.unidad) pintarRejilla();
+    if (est.unidad) pintarPeticion();
     pintarBarra();
   }
 
@@ -349,7 +396,7 @@
     est.guardada = r.peticion || null;
     est.asignacion = r.asignacion || null;
     est.semanas = r.semanas || [];
-    est.empates = r.empates || null;
+    est.decidibles = r.decidibles || null;
     est.sel = est.guardada ? est.guardada.ventanas.slice() : [];
     if (est.guardada && est.guardada.ciclo) est.ciclo = est.guardada.ciclo;
   }
@@ -369,8 +416,14 @@
   function alternar(id) {
     if (!est.abierto) return;
     const i = est.sel.indexOf(id);
-    if (i >= 0) est.sel.splice(i, 1); else est.sel.push(id);
-    pintarRejilla(); pintarBarra();
+    if (i >= 0) est.sel.splice(i, 1);
+    else {
+      const c = R.leerId(id);
+      const lim = R.limite(est.cia);
+      if (c && !c.sin && (R.porDia(est.sel)[c.dia] || 0) >= lim) { avisar("Máximo " + lim + " al día"); return; }
+      est.sel.push(id);
+    }
+    pintarPeticion(); pintarBarra();
   }
 
   async function mandar(accion, ventanas, ciclo) {
@@ -406,7 +459,7 @@
     try { previa = JSON.parse(localStorage.getItem("deporte-unidad") || "{}"); } catch (e) { /* nada */ }
     pintar();
     try { aplicar(await consultar("")); } catch (e) { avisar("Sin conexión"); }
-    if (previa.unidad) {
+    if (previa.unidad === "GT" && R.CIAS_GT.includes(previa.cia)) {
       est.ciclo = previa.ciclo || "";
       await elegirUnidad(previa.unidad, previa.cia || "");
     } else pintar();
