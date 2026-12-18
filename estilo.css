@@ -241,3 +241,13 @@ main > * { width: 100%; max-width: 560px; }
   .celda.gt { flex-direction: row; gap: 4px; }
   .celda.gt .ciclo { font-size: 9px; opacity: .8; }
 }
+
+/* Edición de Balú */
+#editar[aria-pressed="true"] { background: var(--acento); color: var(--acento-texto); border-color: transparent; }
+.rejilla.editando .celda.decidible { box-shadow: 0 0 0 1px color-mix(in srgb, var(--acento) 55%, transparent) inset; }
+.rejilla .celda.moviendo { animation: latido-mover 1.2s var(--curva) infinite; outline: 2px dashed var(--acento); outline-offset: 1px; }
+@keyframes latido-mover { 50% { opacity: .55; } }
+.b-nota { font-size: 11px; color: var(--texto-2); margin: -4px 0 8px; }
+.b-opciones .chip.cia.pidio { box-shadow: 0 0 0 2px #F2C744 inset; }
+.b-acciones { display: flex; gap: 6px; margin-top: 8px; }
+.b-acciones .chip { flex: 1; min-width: 0; padding: 0 6px; font-size: 12px; height: 32px; }

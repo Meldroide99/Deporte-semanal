@@ -160,6 +160,32 @@ try {
   assert.equal(gs.get("").asignacion["L-TAR-C"], "B");
   ok("Balú decide el empate y asigna una casilla libre a «Sin instalación»");
 
+  // 6b. Modo editar: Balú da una casilla vacía, la mueve y la deja libre
+  await p.click("#editar");
+  await p.click('#asig [data-id="M-MAN-N"]');
+  await p.getByRole("button", { name: "Dar a CSS" }).click();
+  await p.getByText("Asignada a CSS").waitFor();
+  assert.equal(gs.get("").asignacion["M-MAN-N"], "CSS");
+  await p.click('#asig [data-id="M-MAN-N"]');
+  await p.getByRole("button", { name: "Mover ficha" }).click();
+  await p.locator('#asig [data-id="M-MAN-N"].moviendo').waitFor();
+  await p.click('#asig [data-id="X-FIN-G"]');
+  await p.getByText(/^Movida a/).waitFor();
+  let a = gs.get("").asignacion;
+  assert.deepEqual([a["M-MAN-N"], a["X-FIN-G"]], ["", "CSS"]);
+  await p.click('#asig [data-id="L-MAN-C"]');
+  assert.equal(await p.locator("#bocadillo .b-nota").textContent(), "Pedida por B");
+  await p.getByRole("button", { name: "Dejar libre" }).click();
+  await p.getByText("Uso libre").first().waitFor();
+  assert.equal(gs.get("").asignacion["L-MAN-C"], "");
+  await p.click('#asig [data-id="L-MAN-C"]');
+  await p.getByRole("button", { name: "Volver a lo automático" }).click();
+  await p.locator('#asig [data-id="L-MAN-C"].gt').waitFor();
+  assert.equal(gs.get("").asignacion["L-MAN-C"], "B");
+  await p.click("#editar");
+  assert.equal(await p.locator('#asig [data-id="M-MAN-G"]').isDisabled(), true, "fuera de edición, la casilla no se toca");
+  ok("modo editar: dar casilla vacía, mover ficha, dejar libre y volver a lo automático");
+
   // 7. Impresión: los 6 días a la vez
   await p.emulateMedia({ media: "print" });
   assert.ok(await p.locator("#bloque-ventanas").isHidden(), "al imprimir solo sale la asignación");

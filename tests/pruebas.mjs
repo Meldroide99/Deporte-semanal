@@ -150,8 +150,8 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.deepEqual(g.decidibles["L-FIN-N"], ["E"], "casilla libre del lunes para la E");
   assert.equal(g.decidibles["M-MAN-G"], undefined);
   assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "E" }).error, "Compañía no válida");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN-G", ganador: "B" }).error, "Esa casilla no se decide");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "A" }).error, "Compañía no válida");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-G", ganador: "B" }).error, "Casilla no válida", "las fijas no se tocan");
   let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "CSS" });
   assert.ok(r.ok, r.error);
   assert.equal(r.asignacion["L-MAN-G"], "CSS");
@@ -162,6 +162,28 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.equal(s.get("").asignacion["L-MAN-G"], "EMPATE");
   s.control("52", false, "");
   assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta", "sin clave fijada, nadie decide");
+});
+
+test("Balú edita cualquier casilla: dar, vaciar y mover una ficha", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.post(G("C", "LFX", ["M-TAR-G"]));
+  s.editar("Control", 2, 2, false);
+  assert.deepEqual(s.get("").pedidas, { "L-MAN-G": "B", "M-TAR-G": "C" });
+  let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "X-MAN-C", ganador: "CSS" });
+  assert.equal(r.asignacion["X-MAN-C"], "CSS", "casilla vacía que nadie pidió");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-TAR-G", ganador: "Libre" });
+  assert.equal(r.asignacion["M-TAR-G"], "", "vaciar una asignada");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", cambios: [{ casilla: "L-MAN-G", ganador: "Libre" }, { casilla: "J-FIN-C", ganador: "B" }] });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual([r.asignacion["L-MAN-G"], r.asignacion["J-FIN-C"]], ["", "B"], "mover la ficha de B");
+  const conteo = s.hojas.Conteo.getRange(4, 1, 2, 7).getValues();
+  assert.deepEqual(conteo.map((f) => [f[0], f[3]]), [["B", 1], ["C", 0]]);
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["J-FIN-C"], "B", "reasignar conserva los cambios de Balú");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-TAR-G", ganador: "" });
+  assert.equal(r.asignacion["M-TAR-G"], "C", "volver a lo automático");
 });
 
 test("histórico: cada semana cerrada queda en Archivo y se puede consultar", () => {

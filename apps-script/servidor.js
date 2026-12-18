@@ -67,8 +67,9 @@ function doGet(e) {
   const asignacion = !ctl.abierto && ctl.semana ? leerAsignacion_(ctl.semana) : null;
   const ver = (e && e.parameter && e.parameter.semana) || "";
   const decidibles = asignacion ? leerDecidibles_(ctl.semana) : null;
+  const pedidas = asignacion ? leerPedidas_(ctl.semana) : null;
   const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles });
+  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -128,7 +129,9 @@ function onEdit(e) {
 }
 
 function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
-function deNombre_(n) { n = String(n || "").trim(); return n ? "GT-" + n : ""; }
+function deNombre_(n) { n = String(n || "").trim(); return !n || n === LIBRE_ ? n : "GT-" + n; }
+const LIBRE_ = "Libre"; // decisión de Balú: dejar la casilla en uso libre
+const OPCIONES_ = () => REGLAS.CIAS_GT.concat(LIBRE_);
 
 function leerPeticiones_(semana) {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_PETICIONES);
@@ -150,7 +153,7 @@ function filasAsignacion_(semana) {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
   if (!h || String(h.getRange("B1").getValue()) !== semana || h.getLastRow() < 4) return null;
   return h.getRange(4, 1, h.getLastRow() - 3, CAB_ASIGNACION.length).getValues().map((f) => ({
-    casilla: String(f[0]), resultado: String(f[4]), sin: String(f[6] || ""), decision: String(f[COL_DECISION - 1] || "").trim(),
+    casilla: String(f[0]), resultado: String(f[4]), pedidas: String(f[5] || ""), sin: String(f[6] || ""), decision: String(f[COL_DECISION - 1] || "").trim(),
   }));
 }
 
@@ -180,11 +183,11 @@ function asignarAhora() {
     const v = REGLAS.VENTANAS.find((x) => x.id === c.ventana);
     const resultado = r.estado === "ASIGNADA" ? nombre_(r.ganador) : r.estado === "EMPATE" ? "EMPATE: " + r.candidatos.map(nombre_).join(" / ") : "Uso libre";
     const sin = r.estado === "LIBRE" ? r.candidatos.map(nombre_).join(", ") : "";
-    const dec = r.candidatos.length && decisiones[c.id] && r.candidatos.includes(decisiones[c.id]) ? nombre_(decisiones[c.id]) : "";
+    const dec = decisiones[c.id] && OPCIONES_().indexOf(nombre_(decisiones[c.id])) >= 0 ? nombre_(decisiones[c.id]) : "";
     filas.push([c.id, REGLAS.DIAS_LARGO[c.dia], v.nombre, REGLAS.INST_LARGO[c.inst], resultado, r.pedidas.map(nombre_).join(", "), sin, dec]);
-    const color = r.estado === "EMPATE" ? (dec ? "#e3f1e6" : "#fff2b3") : r.estado === "LIBRE" ? (dec ? "#e3f1e6" : sin ? "#fdebd3" : "#eeeeee") : "#ffffff";
+    const color = dec ? "#e3f1e6" : r.estado === "EMPATE" ? "#fff2b3" : r.estado === "LIBRE" ? (sin ? "#fdebd3" : "#eeeeee") : "#ffffff";
     fondos.push(new Array(CAB_ASIGNACION.length).fill(color));
-    listas.push(r.candidatos.map(nombre_));
+    listas.push(OPCIONES_());
   }
   h.getRange(4, 1, filas.length, CAB_ASIGNACION.length).setValues(filas).setBackgrounds(fondos);
   listas.forEach((l, i) => {
@@ -221,7 +224,7 @@ function leerAsignacion_(semana) {
   const filas = filasAsignacion_(semana);
   if (!filas) return null;
   const res = {};
-  for (const f of filas) res[f.casilla] = f.decision || (f.resultado.indexOf("EMPATE") === 0 ? "EMPATE" : f.resultado === "Uso libre" ? "" : f.resultado);
+  for (const f of filas) res[f.casilla] = f.decision === LIBRE_ ? "" : f.decision || (f.resultado.indexOf("EMPATE") === 0 ? "EMPATE" : f.resultado === "Uso libre" ? "" : f.resultado);
   const pet = leerPeticiones_(semana);
   const r = REGLAS.asignar(pet);
   for (const d of Object.keys(r.sin)) res["SIN-" + d] = r.sin[d].map(nombre_).join(",");
@@ -324,21 +327,37 @@ function leerDecidibles_(semana) {
   return res;
 }
 
-/** {accion:"decidir", claveBalu, casilla, ganador} → escribe «Decisión de Balú» y actualiza todo. */
+/** {casilla: "B, C"}: quién pidió cada casilla (para el bocadillo de Balú). */
+function leerPedidas_(semana) {
+  const res = {};
+  for (const f of filasAsignacion_(semana) || []) if (f.pedidas) res[f.casilla] = f.pedidas;
+  return res;
+}
+
+/**
+ * {accion:"decidir", claveBalu, cambios:[{casilla, ganador}]} (o casilla y ganador sueltos).
+ * ganador: "B" | "C" | "E" | "CSS" | "Libre" (forzar uso libre) | "" (volver a lo automático).
+ * Balú puede cambiar cualquier casilla pedible: empates, vacías o mover una ficha (dos cambios).
+ */
 function decidir_(p, ctl) {
   if (!ctl.claveBalu || String(p.claveBalu || "") !== ctl.claveBalu) return { ok: false, error: "Clave incorrecta" };
   if (ctl.abierto) return { ok: false, error: "Plazo abierto" };
-  const dec = leerDecidibles_(ctl.semana);
-  const cand = dec[p.casilla];
-  if (!cand) return { ok: false, error: "Esa casilla no se decide" };
-  if (p.ganador !== "" && cand.indexOf(p.ganador) < 0) return { ok: false, error: "Compañía no válida" };
+  const cambios = Array.isArray(p.cambios) ? p.cambios : [{ casilla: p.casilla, ganador: p.ganador }];
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
-  const datos = h.getRange(4, 1, h.getLastRow() - 3, 1).getValues();
-  const fila = datos.findIndex((f) => String(f[0]) === p.casilla) + 4;
-  h.getRange(fila, COL_DECISION).setValue(p.ganador);
-  h.getRange(fila, 1, 1, CAB_ASIGNACION.length).setBackground(p.ganador ? "#e3f1e6" : "#fff2b3");
+  const filas = filasAsignacion_(ctl.semana);
+  if (!filas || !cambios.length) return { ok: false, error: "Sin asignación" };
+  const pos = {};
+  filas.forEach((f, i) => { pos[f.casilla] = i + 4; });
+  for (const c of cambios) {
+    if (!pos[c.casilla]) return { ok: false, error: "Casilla no válida" };
+    if (c.ganador !== "" && OPCIONES_().indexOf(c.ganador) < 0) return { ok: false, error: "Compañía no válida" };
+  }
+  for (const c of cambios) {
+    h.getRange(pos[c.casilla], COL_DECISION).setValue(c.ganador);
+    h.getRange(pos[c.casilla], 1, 1, CAB_ASIGNACION.length).setBackground(c.ganador ? "#e3f1e6" : "#ffffff");
+  }
   escribirConteo_(); escribirRejilla_(); archivar_();
-  return { ok: true, semana: ctl.semana, abierto: false, asignacion: leerAsignacion_(ctl.semana), decidibles: dec, semanas: semanasArchivadas_() };
+  return { ok: true, semana: ctl.semana, abierto: false, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
 }
 
 /* ---------- Resetear la semana actual ---------- */

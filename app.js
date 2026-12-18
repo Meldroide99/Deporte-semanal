@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -214,11 +214,12 @@
       else { b.classList.add("gt"); b.append(conCiclo(r)); if ("GT-" + r === mia) b.classList.add("mia"); }
       b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
       const cand = dec[c.id];
-      if (cand) {
+      if (cand && r === "") b.append(el("i", "mas", "+"));
+      if (cand || (est.editar && !est.vista)) {
         b.disabled = false;
         b.classList.add("decidible");
-        if (r === "") b.append(el("i", "mas", "+"));
-        b.onclick = () => abrirBocadillo(b, c.id, cand, r === "EMPATE" ? "" : r);
+        if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
+        b.onclick = () => pulsarCasilla(b, c.id, cand || [], r);
       }
     };
     const pie = (d) => {
@@ -228,45 +229,83 @@
       e.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación " + (lista.join(", ") || "nadie"));
       return e;
     };
+    const editable = !est.vista && !!est.asignacion && !PRUEBA;
+    $("editar").hidden = !editable;
+    if (!editable) { est.editar = false; est.moviendo = null; }
+    $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
+    $("editar").textContent = est.editar ? "Hecho" : "Editar";
     const g = rejilla(fechas, pinta, null, pie);
     g.id = "asig";
+    g.classList.toggle("editando", est.editar);
     g.classList.add("resultado");
     $("asig").replaceWith(g);
   }
 
   /* ---------- Bocadillo: Balú decide empates y da casillas libres (con su clave) ---------- */
   const CLAVE_BALU = "deporte-clave-balu";
-  function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); setTimeout(() => { b.hidden = true; }, 250); }
+  let ocultar;
+  function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); clearTimeout(ocultar); ocultar = setTimeout(() => { b.hidden = true; }, 250); }
+  /** Pulsar una casilla del resultado: si hay una ficha en movimiento, la deja aquí; si no, abre el bocadillo. */
+  function pulsarCasilla(celda, casilla, candidatos, actual) {
+    const m = est.moviendo;
+    if (m) {
+      est.moviendo = null;
+      if (m.casilla === casilla) { pintarAsignacion(); return; }
+      decidir([{ casilla: m.casilla, ganador: "Libre" }, { casilla, ganador: m.ganador }], "Movida a " + nombreCasilla(casilla));
+      return;
+    }
+    abrirBocadillo(celda, casilla, candidatos, actual);
+  }
+
+  function nombreCasilla(casilla) {
+    const [d, v, ins] = casilla.split("-");
+    return R.DIAS_LARGO[d] + " · " + R.VENTANAS.find((x) => x.id === v).nombre + " · " + R.INST_LARGO[ins];
+  }
+
+  /** Bocadillo de Balú: dar la casilla a una compañía, dejarla libre, volver a lo automático o mover la ficha. */
   function abrirBocadillo(celda, casilla, candidatos, actual) {
     const b = $("bocadillo");
-    const [d, v, ins] = casilla.split("-");
-    const nodos = [];
-    const t = document.createElement("div"); t.className = "b-titulo";
-    t.textContent = R.DIAS_LARGO[d] + " · " + R.VENTANAS.find((x) => x.id === v).nombre + " · " + R.INST_LARGO[ins];
-    nodos.push(t);
-    const fila = document.createElement("div"); fila.className = "b-opciones";
-    for (const cand of candidatos) {
-      const clave = "GT-" + cand;
-      const o = chip("", actual === cand, () => decidir(casilla, actual === cand ? "" : cand));
+    const nodos = [el("div", "b-titulo", nombreCasilla(casilla))];
+    const pedida = (est.pedidas && est.pedidas[casilla]) || "";
+    if (pedida || candidatos.length) nodos.push(el("div", "b-nota", pedida ? "Pedida por " + pedida : "Sin instalación: " + candidatos.join(", ")));
+    const fila = el("div", "b-opciones");
+    const ocupada = actual && actual !== "EMPATE" ? actual : "";
+    for (const cia of R.CIAS_GT) {
+      const o = chip("", ocupada === cia, () => decidir([{ casilla, ganador: cia }], "Asignada a " + cia));
       o.classList.add("cia");
-      o.setAttribute("aria-label", "Dar a " + cand);
-      o.appendChild(etiquetaUnidad(clave));
+      if (candidatos.includes(cia)) o.classList.add("pidio");
+      o.setAttribute("aria-label", "Dar a " + cia);
+      o.appendChild(etiquetaUnidad("GT-" + cia));
       fila.appendChild(o);
     }
     nodos.push(fila);
+    const acc = el("div", "b-acciones");
+    const libre = chip("Uso libre", false, () => decidir([{ casilla, ganador: "Libre" }], "Uso libre"));
+    libre.setAttribute("aria-label", "Dejar libre");
+    acc.append(libre);
+    if (ocupada) {
+      const mover = chip("Mover", false, () => { est.moviendo = { casilla, ganador: ocupada }; cerrarBocadillo(); pintarAsignacion(); avisar("Toca el destino"); });
+      mover.setAttribute("aria-label", "Mover ficha");
+      acc.append(mover);
+    }
+    const auto = chip("Automático", false, () => decidir([{ casilla, ganador: "" }], "Automático"));
+    auto.setAttribute("aria-label", "Volver a lo automático");
+    acc.append(auto);
+    nodos.push(acc);
     if (!localStorage.getItem(CLAVE_BALU)) {
       const i = document.createElement("input");
       i.type = "password"; i.id = "clave-balu"; i.placeholder = "Clave de Balú"; i.autocomplete = "current-password";
       i.className = "b-clave";
       nodos.push(i);
     }
+    clearTimeout(ocultar);
     b.replaceChildren(...nodos);
     b.hidden = false;
     const r = celda.getBoundingClientRect();
-    const ancho = Math.min(260, innerWidth - 16);
+    const ancho = Math.min(300, innerWidth - 16);
     b.style.width = ancho + "px";
     b.style.left = Math.max(8, Math.min(innerWidth - ancho - 8, r.left + r.width / 2 - ancho / 2)) + "px";
-    const arriba = r.top > 170;
+    const arriba = r.top > 240;
     b.style.top = (scrollY + (arriba ? r.top - 8 : r.bottom + 8)) + "px";
     b.classList.toggle("arriba", arriba);
     requestAnimationFrame(() => b.classList.add("visible"));
@@ -275,22 +314,24 @@
     const b = $("bocadillo");
     if (!b.hidden && !b.contains(ev.target) && !ev.target.closest(".decidible")) cerrarBocadillo();
   });
+  $("editar").onclick = () => { est.editar = !est.editar; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); };
 
-  async function decidir(casilla, ganador) {
+  async function decidir(cambios, mensaje) {
     const campo = $("clave-balu");
     if (campo && campo.value.trim()) localStorage.setItem(CLAVE_BALU, campo.value.trim());
     const claveBalu = localStorage.getItem(CLAVE_BALU) || "";
     if (!claveBalu) { if (campo) campo.focus(); avisar("Falta la clave"); return; }
     try {
-      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, casilla, ganador }) }).then((x) => x.json());
+      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, cambios }) }).then((x) => x.json());
       if (!r.ok) {
         if (r.error === "Clave incorrecta") localStorage.removeItem(CLAVE_BALU);
         avisar(r.error || "No guardado");
+        pintarAsignacion();
         return;
       }
-      est.asignacion = r.asignacion; est.decidibles = r.decidibles || est.decidibles; est.semanas = r.semanas || est.semanas;
+      est.asignacion = r.asignacion; est.decidibles = r.decidibles || est.decidibles; est.pedidas = r.pedidas || est.pedidas; est.semanas = r.semanas || est.semanas;
       cerrarBocadillo(); pintarAsignacion();
-      avisar(ganador ? "Asignada a " + ganador : "Sin asignar");
+      avisar(mensaje);
     } catch (e) { avisar("Sin conexión"); }
   }
 
@@ -317,7 +358,11 @@
     const falta = est.unidad === "GT" && !est.ciclo;
     const n = est.sel.length;
     const nc = est.sel.filter((id) => !/-SIN$/.test(id)).length;
-    $("resumen").textContent = falta ? "Falta el ciclo" : n === 0 ? "Nada marcado" : nc === 1 ? "1 instalación" : nc + " instalaciones";
+    const ns = n - nc;
+    const partes = [];
+    if (nc) partes.push(nc === 1 ? "1 instalación" : nc + " instalaciones");
+    if (ns) partes.push(ns + " sin instalación");
+    $("resumen").textContent = falta ? "Falta el ciclo" : n === 0 ? "Nada marcado" : partes.join(" · ");
     const enviarB = $("enviar");
     enviarB.textContent = !g ? "Enviar" : cambios ? "Guardar cambios" : "Enviada";
     enviarB.disabled = est.ocupado || falta || !cambios || n === 0;
@@ -357,6 +402,7 @@
     est.asignacion = r.asignacion || null;
     est.semanas = r.semanas || [];
     est.decidibles = r.decidibles || null;
+    est.pedidas = r.pedidas || null;
     est.sel = est.guardada ? est.guardada.ventanas.slice() : [];
     if (est.guardada && est.guardada.ciclo) est.ciclo = est.guardada.ciclo;
   }
