@@ -211,6 +211,75 @@ try {
   assert.equal(await p.locator('#asig [data-id="M-MAN-G"]').isDisabled(), true, "fuera de edición, la casilla no se toca");
   ok("modo editar: dar casilla vacía, mover ficha, dejar libre y volver a lo automático");
 
+  // 6c. Edición directa: × para quitar, arrastrar fichas (también fijas), añadir desde la bandeja, pincel y Deshacer
+  await p.click("#editar");
+  await p.locator("#asig.editando").waitFor();
+  assert.ok(await p.locator("#bandeja").isVisible(), "bandeja de unidades al editar");
+  assert.equal(await p.locator("#bandeja .ficha").count(), 8, "A, B, C, D, E, CSS, CAB y ART");
+  const centro = async (sel) => { const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const arrastrar = async (de, a) => {
+    const [x0, y0] = await centro(de), [x1, y1] = await centro(a);
+    await p.mouse.move(x0, y0); await p.mouse.down();
+    await p.mouse.move(x0 + 10, y0 + 10, { steps: 3 }); await p.mouse.move(x1, y1, { steps: 8 });
+    await p.mouse.up();
+  };
+  const hoja = () => gs.get("").asignacion;
+  await p.locator('#asig [data-id="X-FIN-G"] .quitar').click();
+  await p.locator('#asig [data-id="X-FIN-G"].vacia').waitFor();
+  await p.waitForFunction(() => true);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(hoja()["X-FIN-G"], "", "× quita la ficha");
+  await arrastrar('#asig [data-id="L-FIN-G"]', '#asig [data-id="S-TAR-N"]');
+  await p.locator('#asig [data-id="S-TAR-N"].fija.CAB').waitFor();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual([hoja()["L-FIN-G"], hoja()["S-TAR-N"]], ["", "CAB"], "arrastrar la fija de CAB al sábado tarde");
+  {
+    // Desde la bandeja hasta una casilla fuera de la pantalla: la página baja sola
+    await p.evaluate(() => scrollTo(0, 0));
+    const [x0, y0] = await centro('#bandeja [aria-label="Poner D"]');
+    await p.mouse.move(x0, y0); await p.mouse.down();
+    await p.mouse.move(x0 + 10, y0 + 40, { steps: 3 });
+    const vp = p.viewportSize();
+    const antes = await p.evaluate(() => scrollY);
+    for (let k = 0; k < 40 && !(await p.locator('#asig [data-id="J-TAR-N"]').evaluate((e) => e.getBoundingClientRect().bottom < innerHeight - 70)); k++) {
+      await p.mouse.move(x0 + 10, vp.height - 8 - (k % 2)); await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(await p.evaluate(() => scrollY) > antes, "la página baja sola al arrastrar al borde");
+    const [x1, y1] = await centro('#asig [data-id="J-TAR-N"]');
+    await p.mouse.move(x1, y1, { steps: 4 }); await p.mouse.up();
+  }
+  await p.locator('#asig [data-id="J-TAR-N"].gt').waitFor();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(hoja()["J-TAR-N"], "D", "añadir desde la bandeja");
+  await p.getByRole("button", { name: "Deshacer" }).click();
+  await p.locator('#asig [data-id="J-TAR-N"].vacia').waitFor();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(hoja()["J-TAR-N"], "", "Deshacer");
+  await p.click('#bandeja [aria-label="Poner A"]');
+  await p.click('#asig [data-id="V-MAN-G"]');
+  await p.click('#asig [data-id="V-MAN-C"]');
+  await p.locator('#asig [data-id="V-MAN-C"].gt').waitFor();
+  await p.click('#bandeja [aria-label="Poner A"]');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual([hoja()["V-MAN-G"], hoja()["V-MAN-C"]], ["A", "A"], "pincel: tocar casillas para poner A");
+  // Arrastre con el dedo (pantalla táctil)
+  const cdp = await p.context().newCDPSession(p);
+  const toque = async (tipo, x, y) => cdp.send("Input.dispatchTouchEvent", { type: tipo, touchPoints: tipo === "touchEnd" ? [] : [{ x, y }] });
+  {
+    await p.evaluate(() => document.querySelector('#asig [data-id="V-MAN-G"]').scrollIntoView({ block: "center" }));
+    const [x0, y0] = await centro('#asig [data-id="V-MAN-G"]'), [x1, y1] = await centro('#asig [data-id="V-FIN-N"]');
+    await toque("touchStart", x0, y0);
+    for (let k = 1; k <= 10; k++) await toque("touchMove", x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10);
+    await toque("touchEnd");
+  }
+  await p.locator('#asig [data-id="V-FIN-N"].gt').waitFor();
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual([hoja()["V-MAN-G"], hoja()["V-FIN-N"]], ["", "A"], "arrastrar con el dedo");
+  await p.screenshot({ path: "/tmp/web-editar.png", fullPage: true });
+  await p.click("#editar");
+  assert.ok(await p.locator("#bandeja").isHidden());
+  ok("edición directa: ×, arrastrar (también fijas y con el dedo), bandeja, pincel y Deshacer");
+
   // 7. Impresión: los 6 días a la vez
   await p.emulateMedia({ media: "print" });
   assert.ok(await p.locator("#bloque-ventanas").isHidden(), "al imprimir solo sale la asignación");

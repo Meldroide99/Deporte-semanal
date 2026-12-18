@@ -154,8 +154,8 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta");
   assert.equal(s.post({ accion: "clave", claveBalu: "gato" }).error, "Clave incorrecta");
   assert.ok(s.post({ accion: "clave", claveBalu: "tigre" }).ok, "comprobar la clave al pulsar Editar");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "A" }).error, "Compañía no válida");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-G", ganador: "B" }).error, "Casilla no válida", "las fijas no se tocan");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "Z" }).error, "Compañía no válida");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-SIN", ganador: "B" }).error, "Casilla no válida");
   let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "CSS" });
   assert.ok(r.ok, r.error);
   assert.equal(r.asignacion["L-MAN-G"], "CSS");
@@ -165,7 +165,7 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "" }).ok, "deshacer");
   assert.equal(s.get("").asignacion["L-MAN-G"], "EMPATE");
   s.control("52", false, "");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta", "sin clave fijada, nadie decide");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN-G", ganador: "B" }).error, "Falta la contraseña en Control!B3", "sin clave fijada, nadie decide");
 });
 
 test("Balú edita cualquier casilla: dar, vaciar y mover una ficha", () => {
@@ -269,4 +269,36 @@ test("fechas: número de semana ISO o texto con mes", () => {
   assert.equal(R.fechasSemana("1", hoy).dias.L, 4, "semana 1 de 2027");
   assert.equal(R.fechasSemana("28 dic - 3 ene", hoy).dias.V, 1);
   assert.equal(R.fechasSemana("Prueba", hoy), null);
+});
+
+test("la contraseña tolera espacios, mayúsculas, puntos de miles y ceros a la izquierda", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "  Tigre ");
+  assert.ok(s.post({ accion: "clave", claveBalu: "tigre" }).ok);
+  s.control("52", true, 1234);
+  assert.ok(s.post({ accion: "clave", claveBalu: "1234" }).ok);
+  assert.ok(s.post({ accion: "clave", claveBalu: "01234" }).ok, "Sheets quita el cero inicial");
+  assert.ok(s.post({ accion: "clave", claveBalu: "1.234" }).ok);
+  assert.equal(s.post({ accion: "clave", claveBalu: "1235" }).error, "Clave incorrecta");
+  assert.equal(s.post({ accion: "clave", claveBalu: "" }).error, "Clave incorrecta");
+});
+
+test("Balú toca todo: fijas de CAB y ART, sábado tarde, A y D", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["L-FIN-G"], "CAB", "la fija sale en la asignación");
+  let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-G", ganador: "Libre" });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.asignacion["L-FIN-G"], "", "quitar a CAB");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", cambios: [{ casilla: "L-TAR-G", ganador: "Libre" }, { casilla: "S-TAR-N", ganador: "ART" }] });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual([r.asignacion["L-TAR-G"], r.asignacion["S-TAR-N"]], ["", "ART"], "mover a ART al sábado tarde");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN-C", ganador: "D" });
+  assert.equal(r.asignacion["M-MAN-C"], "D", "añadir la D");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-G", ganador: "" });
+  assert.equal(r.asignacion["L-FIN-G"], "CAB", "automático devuelve la fija");
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["S-TAR-N"], "ART", "reasignar conserva los cambios en fijas");
 });

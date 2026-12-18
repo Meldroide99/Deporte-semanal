@@ -22,6 +22,8 @@
   };
   // Solo piden estas compañías de GT. Límite de casillas por día.
   const CIAS_GT = ["B", "C", "E", "CSS"];
+  // Balú puede poner cualquiera de estas unidades en cualquier casilla al editar.
+  const UNIDADES_EDITAR = ["A", "B", "C", "D", "E", "CSS", "CAB", "ART"];
   const LIMITE = { E: 4 };
   const LIMITE_BASE = 3;
   const CICLOS = ["TRAINING", "FTX", "MOUT", "LFX", "SUPPORT"];
@@ -196,7 +198,7 @@
     return { dias, mes };
   }
 
-  const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, LIMITE_BASE, CICLOS, CICLOS_LARGO,
+  const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO,
     minutos, limite, lunesDeSemana, fechasSemana, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;

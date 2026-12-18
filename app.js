@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, pincel: "", tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -72,10 +72,10 @@
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
   function bandera(cia) {
-    const img = el("img", "bandera"); img.src = "img/banderas/" + cia + ".webp"; img.alt = ""; return img;
+    const img = el("img", "bandera"); img.src = "img/banderas/" + cia + ".webp"; img.alt = ""; img.draggable = false; return img;
   }
   function escudo(u) {
-    const img = el("img", "escudo"); img.src = "img/banderas/" + u + ".webp"; img.alt = ""; return img;
+    const img = el("img", "escudo"); img.src = "img/banderas/" + u + ".webp"; img.alt = ""; img.draggable = false; return img;
   }
   /** Bandera o escudo + nombre. clave: "GT-B", "CAB"… */
   function etiquetaUnidad(clave) {
@@ -106,7 +106,7 @@
    * Rejilla de la semana: columnas = días; filas = una por instalación en cada ventana.
    * pinta(celda, c) rellena cada casilla pedible. cabeza(d) y pie(d) añaden lo propio de cada modo.
    */
-  function rejilla(fechas, pinta, cabeza, pie) {
+  function rejilla(fechas, pinta, cabeza, pie, todas) {
     const nodos = [];
     const pon = (e, fila, col, alto) => { e.style.gridRow = fila + " / span " + (alto || 1); e.style.gridColumn = String(col); nodos.push(e); return e; };
     const filas = ["auto"];
@@ -130,7 +130,8 @@
           const c = R.casilla(d, v.id, ins);
           const nombre = R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase() + ", " + R.INST_LARGO[ins];
           let e;
-          if (c.tipo === "LIBRE") { e = el("div", "celda libre", i === 0 ? "Libre" : ""); e.setAttribute("aria-label", nombre + ": uso libre"); }
+          if (todas) { e = el("button", "celda"); e.type = "button"; e.dataset.id = c.id; e.setAttribute("aria-label", nombre); pinta(e, c, v); }
+          else if (c.tipo === "LIBRE") { e = el("div", "celda libre", i === 0 ? "Libre" : ""); e.setAttribute("aria-label", nombre + ": uso libre"); }
           else if (c.tipo === "FIJA") { e = el("div", "celda fija " + c.fija); e.append(etiquetaUnidad(c.fija)); e.setAttribute("aria-label", nombre + ": " + c.fija); }
           else { e = el("button", "celda"); e.type = "button"; e.dataset.id = c.id; e.setAttribute("aria-label", nombre); pinta(e, c, v); }
           pon(e, fila + i, 3 + k);
@@ -213,6 +214,7 @@
     $("vacio-asig").textContent = vacio;
     $("asig").hidden = !vista;
     $("editar").hidden = true;
+    if (!vista) pintarBandeja(false);
     document.querySelector("#bloque-asig .leyenda").hidden = !vista;
     $("bloque-asig").querySelector(".imprimir:not(#editar)").hidden = !vista;
     if (!vista) return;
@@ -223,20 +225,33 @@
     const ciclo = (cia) => a["CICLO-" + cia] ? R.CICLOS_LARGO[a["CICLO-" + cia]] || a["CICLO-" + cia] : "";
     const conCiclo = (cia) => { const f = etiquetaUnidad("GT-" + cia); const c = ciclo(cia); if (c) f.append(el("small", "ciclo", c)); return f; };
     const pinta = (b, c) => {
-      const r = a[c.id] || "";
-      b.disabled = true;
-      if (r === "") b.classList.add("vacia");
+      const r = valorCasilla(a, c);
+      const ed = est.editar && vista.actual;
+      b.disabled = !ed;
+      if (r === "") {
+        if (c.tipo === "LIBRE") { b.classList.add("libre"); if (c.inst === "G") b.append(el("span", "rot", "Libre")); }
+        else b.classList.add("vacia");
+      }
       else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) b.append(bandera(x)); if (!dec[c.id]) b.append(el("span", "rot", "…")); }
+      else if (r === "CAB" || r === "ART") { b.classList.add("fija", r); b.append(etiquetaUnidad(r)); }
       else { b.classList.add("gt"); b.append(conCiclo(r)); if ("GT-" + r === mia) b.classList.add("mia"); }
       b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
       const cand = dec[c.id];
-      if (cand && r === "") b.append(el("i", "mas", "+"));
-      if (est.editar && vista.actual) {
-        b.disabled = false;
-        b.classList.add("decidible");
-        if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
-        b.onclick = () => pulsarCasilla(b, c.id, cand || [], r);
-      }
+      if (cand && r === "" && !ed) b.append(el("i", "mas", "+"));
+      if (!ed) return;
+      b.classList.add("decidible");
+      const ocupada = r && r !== "EMPATE";
+      if (ocupada) {
+        b.classList.add("ocupada");
+        const x = el("span", "quitar", "×");
+        x.setAttribute("role", "button");
+        x.setAttribute("aria-label", "Quitar " + r);
+        x.onclick = (ev) => { ev.stopPropagation(); if (sinClic) return; cambiar([{ casilla: c.id, ganador: "Libre" }], "Quitada " + r); };
+        b.append(x);
+        b.addEventListener("pointerdown", (ev) => empezarArrastre(ev, r, c.id, b));
+      } else b.append(el("i", "mas", "+"));
+      if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
+      b.onclick = () => { if (!sinClic) pulsarCasilla(b, c.id, cand || [], r); };
     };
     const pie = (d) => {
       const lista = (a["SIN-" + d] || "").split(",").filter(Boolean);
@@ -247,10 +262,11 @@
     };
     const editable = !!vista.actual && !PRUEBA;
     $("editar").hidden = !editable;
-    if (!editable) { est.editar = false; est.moviendo = null; }
+    if (!editable) { est.editar = false; est.moviendo = null; est.pincel = ""; }
     $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
     $("editar").textContent = est.editar ? "Hecho" : "Editar";
-    const g = rejilla(fechas, pinta, null, pie);
+    pintarBandeja(est.editar && !!vista.actual);
+    const g = rejilla(fechas, pinta, null, pie, true);
     g.id = "asig";
     g.classList.toggle("editando", est.editar);
     g.classList.add("resultado");
@@ -263,11 +279,12 @@
   function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); clearTimeout(ocultar); ocultar = setTimeout(() => { b.hidden = true; }, 250); }
   /** Pulsar una casilla del resultado: si hay una ficha en movimiento, la deja aquí; si no, abre el bocadillo. */
   function pulsarCasilla(celda, casilla, candidatos, actual) {
+    if (est.pincel) { if (actual !== est.pincel) cambiar([{ casilla, ganador: est.pincel }], est.pincel + " en " + nombreCasilla(casilla)); return; }
     const m = est.moviendo;
     if (m) {
       est.moviendo = null;
       if (m.casilla === casilla) { pintarAsignacion(); return; }
-      decidir([{ casilla: m.casilla, ganador: "Libre" }, { casilla, ganador: m.ganador }], "Movida a " + nombreCasilla(casilla));
+      cambiar([{ casilla: m.casilla, ganador: "Libre" }, { casilla, ganador: m.ganador }], "Movida a " + nombreCasilla(casilla));
       return;
     }
     abrirBocadillo(celda, casilla, candidatos, actual);
@@ -286,17 +303,17 @@
     if (pedida || candidatos.length) nodos.push(el("div", "b-nota", pedida ? "Pedida por " + pedida : "Sin instalación: " + candidatos.join(", ")));
     const fila = el("div", "b-opciones");
     const ocupada = actual && actual !== "EMPATE" ? actual : "";
-    for (const cia of R.CIAS_GT) {
-      const o = chip("", ocupada === cia, () => decidir([{ casilla, ganador: cia }], "Asignada a " + cia));
+    for (const cia of R.UNIDADES_EDITAR) {
+      const o = chip("", ocupada === cia, () => cambiar([{ casilla, ganador: cia }], "Asignada a " + cia));
       o.classList.add("cia");
-      if (candidatos.includes(cia)) o.classList.add("pidio");
+      if (candidatos.includes(cia) || pedida.split(/,\s*/).includes(cia)) o.classList.add("pidio");
       o.setAttribute("aria-label", "Dar a " + cia);
-      o.appendChild(etiquetaUnidad("GT-" + cia));
+      o.appendChild(etiquetaUnidad(claveUnidad(cia)));
       fila.appendChild(o);
     }
     nodos.push(fila);
     const acc = el("div", "b-acciones");
-    const libre = chip("Uso libre", false, () => decidir([{ casilla, ganador: "Libre" }], "Uso libre"));
+    const libre = chip("Uso libre", false, () => cambiar([{ casilla, ganador: "Libre" }], "Uso libre"));
     libre.setAttribute("aria-label", "Dejar libre");
     acc.append(libre);
     if (ocupada) {
@@ -304,7 +321,7 @@
       mover.setAttribute("aria-label", "Mover ficha");
       acc.append(mover);
     }
-    const auto = chip("Automático", false, () => decidir([{ casilla, ganador: "" }], "Automático"));
+    const auto = chip("Automático", false, () => cambiar([{ casilla, ganador: "" }], "Automático"));
     auto.setAttribute("aria-label", "Volver a lo automático");
     acc.append(auto);
     nodos.push(acc);
@@ -329,14 +346,14 @@
     const b = $("bocadillo");
     if (!b.hidden && !b.contains(ev.target) && !ev.target.closest(".decidible")) cerrarBocadillo();
   });
-  function entrarEdicion() { est.editar = true; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); }
+  function entrarEdicion() { est.editar = true; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); }
   $("editar").onclick = (ev) => {
     ev.stopPropagation();
-    if (est.editar) { est.editar = false; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); return; }
+    if (est.editar) { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); return; }
     if (localStorage.getItem(CLAVE_BALU)) { entrarEdicion(); return; }
     // Pide la contraseña antes de dejar editar
     const f = el("form", "b-entrar");
-    const i = el("input", "b-clave"); i.type = "password"; i.id = "clave-balu"; i.placeholder = "Contraseña"; i.autocomplete = "current-password"; i.inputMode = "numeric";
+    const i = el("input", "b-clave"); i.type = "password"; i.id = "clave-balu"; i.placeholder = "Contraseña"; i.autocomplete = "current-password";
     const ok = el("button", "boton", "Entrar"); ok.type = "submit";
     f.append(i, ok);
     f.onsubmit = async (e2) => {
@@ -346,7 +363,7 @@
       ok.disabled = true;
       try {
         const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "clave", claveBalu: clave }) }).then((x) => x.json());
-        if (!r.ok) { avisar("Contraseña incorrecta"); i.select(); ok.disabled = false; return; }
+        if (!r.ok) { avisar(r.error === "Clave incorrecta" ? "Contraseña incorrecta" : r.error || "No se pudo comprobar"); i.select(); ok.disabled = false; return; }
         localStorage.setItem(CLAVE_BALU, clave);
         entrarEdicion();
         avisar("Modo editar");
@@ -356,21 +373,129 @@
     setTimeout(() => i.focus(), 50);
   };
 
-  async function decidir(cambios, mensaje) {
+  /* ---------- Edición directa: arrastrar, quitar (×), añadir desde la bandeja ---------- */
+  const claveUnidad = (u) => (u === "CAB" || u === "ART" ? u : "GT-" + u);
+  /** Valor que se ve en una casilla: lo que dice la asignación o, si no figura, la fija de siempre. */
+  function valorCasilla(a, c) { return a && c.id in a ? a[c.id] || "" : c.fija || ""; }
+
+  function pintarBandeja(ver) {
+    const b = $("bandeja");
+    b.hidden = !ver;
+    if (!ver) { b.replaceChildren(); return; }
+    b.style.top = ($("cabecera").offsetHeight + 6) + "px"; // fija bajo la cabecera al bajar por la semana
+    b.replaceChildren(...R.UNIDADES_EDITAR.map((u) => {
+      const f = el("button", "ficha" + (est.pincel === u ? " activa" : ""));
+      f.type = "button";
+      f.setAttribute("aria-pressed", est.pincel === u ? "true" : "false");
+      f.setAttribute("aria-label", "Poner " + u);
+      f.append(etiquetaUnidad(claveUnidad(u)));
+      f.addEventListener("pointerdown", (ev) => empezarArrastre(ev, u, "", f));
+      f.onclick = () => { if (sinClic) return; est.pincel = est.pincel === u ? "" : u; est.moviendo = null; cerrarBocadillo(); pintarAsignacion(); if (est.pincel) avisar("Toca las casillas para poner " + u); };
+      return f;
+    }));
+  }
+
+  let sinClic = false;
+  /** Arrastre con ratón o dedo. origen "" = desde la bandeja (añadir). */
+  function empezarArrastre(ev, unidad, origen, fuente) {
+    if (ev.button > 0) return;
+    const x0 = ev.clientX, y0 = ev.clientY;
+    let fantasma = null, sobre = null, px = x0, py = y0, bucle = 0;
+    const buscar = () => {
+      const bajo = document.elementFromPoint(px, py);
+      const c = bajo && bajo.closest("#asig .celda[data-id]");
+      if (sobre !== c) { if (sobre) sobre.classList.remove("destino"); sobre = c; if (c) c.classList.add("destino"); }
+    };
+    // Cerca del borde de la pantalla, la página se desplaza sola
+    const desplazar = () => {
+      const m = 56, arriba = Math.max(0, $("bandeja").getBoundingClientRect().bottom) + m;
+      const v = py < arriba ? -Math.min(m, arriba - py) / 3 : py > innerHeight - m ? (py - innerHeight + m) / 3 : 0;
+      if (v) { scrollBy(0, v); buscar(); }
+      bucle = requestAnimationFrame(desplazar);
+    };
+    const mover = (e) => {
+      if (!fantasma) {
+        if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+        fantasma = el("div", "fantasma");
+        fantasma.append(etiquetaUnidad(claveUnidad(unidad)));
+        document.body.append(fantasma);
+        document.body.classList.add("arrastrando");
+        fuente.classList.add("origen");
+        cerrarBocadillo();
+        bucle = requestAnimationFrame(desplazar);
+      }
+      e.preventDefault();
+      px = e.clientX; py = e.clientY;
+      fantasma.style.transform = "translate(" + px + "px," + py + "px)";
+      buscar();
+    };
+    const fin = () => {
+      removeEventListener("pointermove", mover);
+      removeEventListener("pointerup", soltar);
+      removeEventListener("pointercancel", fin);
+      cancelAnimationFrame(bucle);
+      if (!fantasma) return;
+      fantasma.remove();
+      document.body.classList.remove("arrastrando");
+      fuente.classList.remove("origen");
+      if (sobre) sobre.classList.remove("destino");
+      sinClic = true; setTimeout(() => { sinClic = false; }, 0);
+    };
+    const soltar = () => {
+      const destino = sobre && sobre.dataset.id;
+      const hubo = !!fantasma;
+      fin();
+      if (!hubo || !destino || destino === origen) return;
+      const cambios = origen ? [{ casilla: origen, ganador: "Libre" }, { casilla: destino, ganador: unidad }] : [{ casilla: destino, ganador: unidad }];
+      cambiar(cambios, unidad + (origen ? " movida a " : " en ") + nombreCasilla(destino));
+    };
+    addEventListener("pointermove", mover, { passive: false });
+    addEventListener("pointerup", soltar);
+    addEventListener("pointercancel", fin);
+  }
+
+  document.addEventListener("dragstart", (e) => { if (e.target.closest && e.target.closest("#asig, #bandeja")) e.preventDefault(); });
+
+  /** Aplica los cambios en pantalla al momento y los guarda en la Hoja por orden. Con «Deshacer». */
+  let cola = Promise.resolve(), pendientes = 0;
+  function cambiar(cambios, mensaje, sinDeshacer) {
+    const a = est.asignacion || {};
+    const previo = {};
+    const inversos = cambios.map((x) => {
+      const c = R.leerId(x.casilla);
+      const v = valorCasilla(a, c);
+      previo[x.casilla] = x.casilla in a ? a[x.casilla] : undefined;
+      return { casilla: x.casilla, ganador: v === "" ? "Libre" : v === "EMPATE" ? "" : v };
+    });
+    // Al momento: lo que se ve (lo automático lo devuelve la Hoja)
+    for (const x of cambios) if (x.ganador !== "") a[x.casilla] = x.ganador === "Libre" ? "" : x.ganador;
+    est.asignacion = a; est.moviendo = null;
+    cerrarBocadillo(); pintarAsignacion();
+    avisar(mensaje, sinDeshacer ? null : () => cambiar(inversos, "Deshecho", true));
+    pendientes++;
+    cola = cola.then(() => decidir(cambios, previo)).finally(() => { pendientes--; });
+  }
+
+  async function decidir(cambios, previo) {
     const claveBalu = localStorage.getItem(CLAVE_BALU) || "";
-    if (!claveBalu) { est.editar = false; pintarAsignacion(); avisar("Pulsa Editar y pon la contraseña"); return; }
+    if (!claveBalu) { est.editar = false; revertir(previo); avisar("Pulsa Editar y pon la contraseña"); return; }
     try {
       const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, cambios }) }).then((x) => x.json());
       if (!r.ok) {
         if (r.error === "Clave incorrecta") { localStorage.removeItem(CLAVE_BALU); est.editar = false; }
-        avisar(r.error || "No guardado");
-        pintarAsignacion();
+        revertir(previo);
+        avisar("No guardado: " + (r.error || "error"));
         return;
       }
-      est.asignacion = r.asignacion; est.decidibles = r.decidibles || est.decidibles; est.pedidas = r.pedidas || est.pedidas; est.semanas = r.semanas || est.semanas;
-      cerrarBocadillo(); pintarAsignacion();
-      avisar(mensaje);
-    } catch (e) { avisar("Sin conexión"); }
+      est.decidibles = r.decidibles || est.decidibles; est.pedidas = r.pedidas || est.pedidas; est.semanas = r.semanas || est.semanas;
+      if (pendientes <= 1) { est.asignacion = r.asignacion; if (!document.body.classList.contains("arrastrando")) pintarAsignacion(); }
+    } catch (e) { revertir(previo); avisar("Sin conexión: no guardado"); }
+  }
+
+  function revertir(previo) {
+    const a = est.asignacion || {};
+    for (const k of Object.keys(previo || {})) { if (previo[k] === undefined) delete a[k]; else a[k] = previo[k]; }
+    pintarAsignacion();
   }
 
   async function verSemana(semana) {
@@ -434,7 +559,7 @@
     if (r === "peticion") { pintarUnidad(); if (est.unidad) pintarPeticion(); }
     pintarBarra();
   }
-  window.addEventListener("hashchange", () => { est.editar = false; est.moviendo = null; cerrarBocadillo(); pintar(); scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintar(); scrollTo(0, 0); });
 
   /* ---------- Acciones ---------- */
   function recordar() {
@@ -445,7 +570,7 @@
     est.cargado = true;
     est.semana = r.semana || "";
     est.abierto = !!r.abierto && !!r.semana;
-    est.asignacion = r.asignacion || null;
+    if (!pendientes) est.asignacion = r.asignacion || null; // no pisar cambios de Balú que aún se guardan
     est.semanas = r.semanas || [];
     est.decidibles = r.decidibles || null;
     est.pedidas = r.pedidas || null;

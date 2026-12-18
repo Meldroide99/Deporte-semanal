@@ -29,7 +29,19 @@ function leerControl_() {
   const semana = String(c.getRange("B1").getDisplayValue() || "").trim();
   const abierto = c.getRange("B2").getValue() === true;
   const claveBalu = String(c.getRange("B3").getDisplayValue() || "").trim();
-  return { semana, abierto, claveBalu };
+  const claveCruda = String(c.getRange("B3").getValue() || "").trim();
+  return { semana, abierto, claveBalu, claveCruda };
+}
+
+/** Compara la contraseña escrita con Control!B3. Tolera espacios, mayúsculas, puntos de miles y ceros a la izquierda. */
+function claveIgual_(dada, ctl) {
+  const n = (x) => { const t = String(x || "").trim().toLowerCase().replace(/[\s.,'’]/g, ""); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, "") : t; };
+  const d = n(dada);
+  return !!d && [ctl.claveBalu, ctl.claveCruda].some((h) => n(h) && n(h) === d);
+}
+function comprobarClave_(p, ctl) {
+  if (!ctl.claveBalu && !ctl.claveCruda) return { ok: false, error: "Falta la contraseña en Control!B3" };
+  return claveIgual_(p.claveBalu, ctl) ? { ok: true } : { ok: false, error: "Clave incorrecta" };
 }
 
 function respuesta_(obj) {
@@ -82,7 +94,7 @@ function doPost(e) {
     const ctl = leerControl_();
     if (!ctl.semana) return respuesta_({ ok: false, error: "Semana sin fijar" });
     if (p.accion === "decidir") return respuesta_(decidir_(p, ctl));
-    if (p.accion === "clave") return respuesta_(ctl.claveBalu && String(p.claveBalu || "") === ctl.claveBalu ? { ok: true } : { ok: false, error: "Clave incorrecta" });
+    if (p.accion === "clave") return respuesta_(comprobarClave_(p, ctl));
     if (!ctl.abierto) return respuesta_({ ok: false, error: "Plazo cerrado" });
     const errores = REGLAS.validar(p);
     if (errores.length) return respuesta_({ ok: false, error: errores.join("; ") });
@@ -130,9 +142,15 @@ function onEdit(e) {
 }
 
 function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
-function deNombre_(n) { n = String(n || "").trim(); return !n || n === LIBRE_ ? n : "GT-" + n; }
+function deNombre_(n) { n = String(n || "").trim(); return !n || n === LIBRE_ || n === "CAB" || n === "ART" ? n : "GT-" + n; }
 const LIBRE_ = "Libre"; // decisión de Balú: dejar la casilla en uso libre
-const OPCIONES_ = () => REGLAS.CIAS_GT.concat(LIBRE_);
+const OPCIONES_ = () => REGLAS.UNIDADES_EDITAR.concat(LIBRE_);
+
+/** Fila de Asignación de una casilla fija (CAB/ART) o libre (sábado tarde): Balú también puede cambiarla. */
+function filaFija_(c, dec) {
+  const v = REGLAS.VENTANAS.find((x) => x.id === c.ventana);
+  return [c.id, REGLAS.DIAS_LARGO[c.dia], v.nombre, REGLAS.INST_LARGO[c.inst], c.tipo === "FIJA" ? c.fija : "Uso libre", "", "", dec || ""];
+}
 
 function leerPeticiones_(semana) {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_PETICIONES);
@@ -179,7 +197,13 @@ function asignarAhora() {
   h.setFrozenRows(3);
   const filas = [], fondos = [], listas = [];
   for (const c of REGLAS.semana()) {
-    if (c.tipo !== "PEDIBLE") continue;
+    if (c.tipo !== "PEDIBLE") {
+      const dec = decisiones[c.id] && OPCIONES_().indexOf(nombre_(decisiones[c.id])) >= 0 ? nombre_(decisiones[c.id]) : "";
+      filas.push(filaFija_(c, dec));
+      fondos.push(new Array(CAB_ASIGNACION.length).fill(dec ? "#e3f1e6" : "#f4f4f4"));
+      listas.push(OPCIONES_());
+      continue;
+    }
     const r = res.casillas[c.id];
     const v = REGLAS.VENTANAS.find((x) => x.id === c.ventana);
     const resultado = r.estado === "ASIGNADA" ? nombre_(r.ganador) : r.estado === "EMPATE" ? "EMPATE: " + r.candidatos.map(nombre_).join(" / ") : "Uso libre";
@@ -256,10 +280,10 @@ function escribirRejilla_() {
     const fv = [i === 0 ? v.nombre + " " + v.horas : "", REGLAS.INST_LARGO[ins]], ff = [COLOR.SUAVE, COLOR.SUAVE], ft = [COLOR.OSCURO, COLOR.OSCURO];
     for (const d of REGLAS.DIAS) {
       const c = REGLAS.casilla(d, v.id, ins);
-      if (c.tipo === "LIBRE") { fv.push("Uso libre"); ff.push(COLOR.LIBRE); ft.push("#888888"); continue; }
-      if (c.tipo === "FIJA") { fv.push(c.fija); ff.push(COLOR[c.fija]); ft.push("#FFFFFF"); continue; }
-      const r = a[c.id] || "";
-      if (r === "") { fv.push(""); ff.push(COLOR.PEDIBLE); ft.push("#888888"); }
+      const r = c.id in a ? a[c.id] || "" : c.fija;
+      if (r === "" && c.tipo === "LIBRE") { fv.push("Uso libre"); ff.push(COLOR.LIBRE); ft.push("#888888"); }
+      else if (r === "CAB" || r === "ART") { fv.push(r); ff.push(COLOR[r]); ft.push("#FFFFFF"); }
+      else if (r === "") { fv.push(""); ff.push(COLOR.PEDIBLE); ft.push("#888888"); }
       else if (r === "EMPATE") { fv.push("Empate"); ff.push(COLOR.EMPATE); ft.push(COLOR.OSCURO); }
       else { fv.push(r + ciclo(r)); ff.push(COLOR.GT); ft.push("#FFFFFF"); }
     }
@@ -337,11 +361,12 @@ function leerPedidas_(semana) {
 
 /**
  * {accion:"decidir", claveBalu, cambios:[{casilla, ganador}]} (o casilla y ganador sueltos).
- * ganador: "B" | "C" | "E" | "CSS" | "Libre" (forzar uso libre) | "" (volver a lo automático).
- * Balú puede cambiar cualquier casilla pedible: empates, vacías o mover una ficha (dos cambios).
+ * ganador: A, B, C, D, E, CSS, CAB, ART | "Libre" (forzar uso libre) | "" (volver a lo automático).
+ * Balú puede cambiar cualquier casilla, también las fijas: dar, quitar o mover una ficha (dos cambios).
  */
 function decidir_(p, ctl) {
-  if (!ctl.claveBalu || String(p.claveBalu || "") !== ctl.claveBalu) return { ok: false, error: "Clave incorrecta" };
+  const okClave = comprobarClave_(p, ctl);
+  if (!okClave.ok) return okClave;
   const cambios = Array.isArray(p.cambios) ? p.cambios : [{ casilla: p.casilla, ganador: p.ganador }];
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
   const filas = filasAsignacion_(ctl.semana);
@@ -349,7 +374,12 @@ function decidir_(p, ctl) {
   const pos = {};
   filas.forEach((f, i) => { pos[f.casilla] = i + 4; });
   for (const c of cambios) {
-    if (!pos[c.casilla]) return { ok: false, error: "Casilla no válida" };
+    const k = REGLAS.leerId(c.casilla);
+    if (!k || k.sin) return { ok: false, error: "Casilla no válida" };
+    if (!pos[c.casilla]) { // asignación hecha antes de poder editar fijas: añade la fila
+      h.appendRow(filaFija_(k, ""));
+      pos[c.casilla] = h.getLastRow();
+    }
     if (c.ganador !== "" && OPCIONES_().indexOf(c.ganador) < 0) return { ok: false, error: "Compañía no válida" };
   }
   for (const c of cambios) {
