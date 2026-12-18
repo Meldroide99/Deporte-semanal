@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -97,7 +97,7 @@
     $("bloque-ciclo").hidden = !est.unidad;
     $("ciclos").replaceChildren(...R.CICLOS.map((c) => chip(R.CICLOS_LARGO[c], est.ciclo === c, () => {
       if (!est.abierto) return;
-      est.ciclo = c; recordar(); pintarUnidad(); pintarBarra();
+      est.ciclo = c; est.tocado = true; recordar(); pintarUnidad(); pintarBarra();
     })));
   }
 
@@ -422,11 +422,16 @@
     est.cargado = true;
     est.semana = r.semana || "";
     est.abierto = !!r.abierto && !!r.semana;
-    est.guardada = r.peticion || null;
     est.asignacion = r.asignacion || null;
     est.semanas = r.semanas || [];
     est.decidibles = r.decidibles || null;
     est.pedidas = r.pedidas || null;
+  }
+
+  /** Petición guardada de la compañía elegida. Si ya empezó a marcar, no se le borra nada. */
+  function aplicarPeticion(r) {
+    est.guardada = r.peticion || null;
+    if (est.tocado) return;
     est.sel = est.guardada ? est.guardada.ventanas.slice() : [];
     if (est.guardada && est.guardada.ciclo) est.ciclo = est.guardada.ciclo;
   }
@@ -436,15 +441,20 @@
     est.unidad = unidad; est.cia = cia;
     if (unidad !== "GT") est.ciclo = "";
     recordar();
-    est.sel = []; est.guardada = null;
+    est.sel = []; est.guardada = null; est.tocado = false;
+    const turno = ++est.turno;
     pintar();
-    try { aplicar(await consultar(R.clave(unidad, cia))); }
-    catch (e) { avisar("Sin conexión"); }
+    try {
+      const r = await consultar(R.clave(unidad, cia));
+      if (turno !== est.turno) return; // ya eligió otra compañía
+      aplicar(r); aplicarPeticion(r);
+    } catch (e) { avisar("Sin conexión"); }
     pintar();
   }
 
   function alternar(id) {
     if (!est.abierto) return;
+    est.tocado = true;
     const i = est.sel.indexOf(id);
     if (i >= 0) est.sel.splice(i, 1);
     else {
@@ -461,7 +471,8 @@
     try {
       const r = await enviar({ accion, unidad: est.unidad, cia: est.cia, ciclo: est.unidad === "GT" ? ciclo : "", ventanas });
       if (!r.ok) { avisar(r.error || "No enviada"); if (r.error === "Plazo cerrado") { est.abierto = false; pintar(); } return false; }
-      aplicar(r);
+      est.semana = r.semana || est.semana; est.abierto = !!r.abierto;
+      est.tocado = false; aplicarPeticion(r);
       return true;
     } catch (e) {
       avisar("Sin conexión");

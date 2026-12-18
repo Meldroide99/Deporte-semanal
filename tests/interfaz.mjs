@@ -34,12 +34,14 @@ async function pagina(ruta = "") {
   await p.route("**/config.js*", (r) => r.fulfill({ contentType: "text/javascript", body: `window.API_URL=${JSON.stringify(API)};` }));
   await p.route(API + "**", async (r) => {
     const q = r.request();
+    if (q.method() === "GET" && retraso) await new Promise((ok) => setTimeout(ok, retraso));
     const cuerpo = q.method() === "POST" ? gs.post(q.postData()) : gs.getQuery(Object.fromEntries(new URL(q.url()).searchParams));
     await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(cuerpo) });
   });
   await p.goto(BASE + (ruta ? "#" + ruta : ""));
   return p;
 }
+let retraso = 0;
 const pulsada = (p, sel) => p.locator(sel).getAttribute("aria-pressed");
 
 const dia = async () => {};
@@ -95,6 +97,20 @@ try {
   assert.equal(await p.locator("#mes").textContent(), "Diciembre 2026");
   assert.equal((await p.locator("#rejilla .dia").first().textContent()).replace(/\s+/g, ""), "L163/3", "día, número y contador");
   ok("B pide 3 casillas el lunes (tope), «Sin instalación» y 1 el martes");
+
+  // 1b. Hoja lenta: lo que marca mientras carga no se borra
+  retraso = 2500;
+  await p.getByRole("button", { name: "Compañía C", exact: true }).click();
+  await p.getByRole("button", { name: "LFX" }).click();
+  await p.click(v("X-MAN-G"));
+  await p.waitForTimeout(3200);
+  assert.equal(await pulsada(p, v("X-MAN-G")), "true", "la casilla sigue marcada tras la respuesta lenta");
+  assert.equal(await p.locator("#ciclos [aria-pressed=true]").textContent(), "LFX");
+  await p.getByRole("button", { name: "Compañía B", exact: true }).click();
+  await p.waitForTimeout(3000);
+  assert.equal(await pulsada(p, v("M-TAR-G")), "true", "al volver a B se carga su petición");
+  retraso = 0;
+  ok("con la Hoja lenta, lo marcado no se borra");
 
   // 2. Sin desplazamiento horizontal en móvil
   const ancho = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
