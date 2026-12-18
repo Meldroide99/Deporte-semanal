@@ -288,6 +288,7 @@ try {
   // Varias unidades en la misma casilla y fila «Sin instalación» editable
   await arrastrar('#bandeja [aria-label="Poner B"]', '#asig [data-id="V-FIN-N"]');
   await p.locator('#asig [data-id="V-FIN-N"].varias').waitFor();
+  assert.equal(await p.locator('#asig [data-id="V-FIN-N"] .mini.u-B .ciclo').textContent(), "Training", "ciclo de cada unidad dentro de la casilla");
   assert.equal((await hojaYa())["V-FIN-N"], "A,B", "soltar sobre una ocupada añade");
   await p.click('#asig [data-id="V-FIN-N"]');
   await p.getByRole("button", { name: "Dar a CAB" }).click();

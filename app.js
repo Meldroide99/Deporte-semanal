@@ -232,12 +232,13 @@
         if (c.tipo === "LIBRE") { b.classList.add("libre"); if (c.inst === "G") b.append(el("span", "rot", "Libre")); }
         else b.classList.add("vacia");
       }
-      else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) b.append(bandera(x)); if (!dec[c.id]) b.append(el("span", "rot", "…")); }
+      else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) { const m = el("span", "mini"); m.append(bandera(x)); const cc = ciclo(x); if (cc) m.append(el("small", "ciclo", cc)); b.append(m); } if (!dec[c.id]) b.append(el("span", "rot", "…")); }
       else if (r.indexOf(",") > 0) {
         b.classList.add("varias");
         for (const u of unidades(r)) {
           const m = el("span", "mini u-" + u);
           m.append(etiquetaUnidad(claveUnidad(u)));
+          const cc = ciclo(u); if (cc) m.append(el("small", "ciclo", cc)); // ciclo de cada unidad, en pequeño
           if (ed) m.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); empezarArrastre(ev, u, c.id, m); });
           b.append(m);
         }

@@ -346,3 +346,9 @@ img.bandera, img.escudo { -webkit-user-drag: none; user-select: none; }
 @media (min-width: 700px) { .celda.varias .mini .bandera { height: 12px; } .celda.varias .mini .escudo { height: 16px; } .celda.varias .mini .nom { display: inline; } }
 .rejilla.editando .celda.varias .mini { cursor: grab; }
 .rejilla.editando .celda.varias .mini.origen { opacity: .35; }
+
+/* Ciclo de cada unidad dentro de su casilla, también con varias unidades o en empate */
+.celda.varias .mini, .celda.empate .mini { flex-direction: column; gap: 0; }
+.celda .mini .ciclo { font-size: 7px; line-height: 1; font-weight: 600; opacity: .9; }
+.celda.empate .mini .ciclo { color: #1F2A36; }
+@media (min-width: 700px) { .celda .mini .ciclo { font-size: 8px; } }
