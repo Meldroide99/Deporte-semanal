@@ -28,6 +28,12 @@ Cuando Claude cambie `apps-script/Codigo.gs`:
 2. **Implementar → Gestionar implementaciones → lápiz (Editar) → Versión: Nueva versión → Implementar.**
    Así la dirección `/exec` no cambia.
 
+## Resetear una semana
+
+Menú **Deporte → Resetear semana actual…**. Pide confirmación.
+Borra las peticiones, la asignación y la copia en Archivo de la semana de Control!B1.
+Las otras semanas y el Historial no se tocan.
+
 ## Clave de Balú
 
 En **Control**, celda **B3**, escribe una clave solo tuya.

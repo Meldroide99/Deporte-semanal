@@ -285,7 +285,11 @@ const CAB_CONTEO = ["Unidad", "Ciclo", "Pedidas", "1.ª ventana", "2.ª ventana"
 const COL_DECISION = 9;
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu("Deporte").addItem("Asignar ahora", "asignarAhora").addToUi();
+  SpreadsheetApp.getUi().createMenu("Deporte")
+    .addItem("Asignar ahora", "asignarAhora")
+    .addSeparator()
+    .addItem("Resetear semana actual…", "resetearSemana")
+    .addToUi();
 }
 
 /** Cerrar el plazo (desmarcar Control!B2) asigna. Elegir en «Decisión de Balú» recalcula el Conteo. */
@@ -535,4 +539,33 @@ function decidir_(p, ctl) {
   h.getRange(fila, 1, 1, CAB_ASIGNACION.length).setBackground(p.ganador ? "#e3f1e6" : "#fff2b3");
   escribirConteo_(); escribirRejilla_(); archivar_();
   return { ok: true, semana: ctl.semana, abierto: false, asignacion: leerAsignacion_(ctl.semana), empates: emp, semanas: semanasArchivadas_() };
+}
+
+/* ---------- Resetear la semana actual ---------- */
+/** Menú: pide confirmación y borra la semana actual. */
+function resetearSemana() {
+  const ctl = leerControl_();
+  if (!ctl.semana) return;
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.alert("Resetear semana " + ctl.semana,
+    "Se borran sus peticiones, su asignación y su copia en Archivo. El Historial se conserva. ¿Seguir?", ui.ButtonSet.YES_NO);
+  if (r !== ui.Button.YES) return;
+  resetear_(ctl.semana);
+  ui.alert("Semana " + ctl.semana + " reseteada.");
+}
+
+function resetear_(semana) {
+  const libro = SpreadsheetApp.getActive();
+  const pet = libro.getSheetByName(HOJA_PETICIONES);
+  let borradas = 0;
+  for (let f = pet.getLastRow(); f >= 2; f--) if (String(pet.getRange(f, 1).getValue()) === semana) { pet.deleteRow(f); borradas++; }
+  const arc = libro.getSheetByName(HOJA_ARCHIVO);
+  if (arc) for (let f = arc.getLastRow(); f >= 2; f--) if (String(arc.getRange(f, 1).getValue()) === semana) arc.deleteRow(f);
+  for (const n of [HOJA_ASIGNACION, HOJA_CONTEO, HOJA_REJILLA]) {
+    const h = libro.getSheetByName(n);
+    if (h && String(h.getRange("B1").getValue()) === semana) h.clear();
+    if (h && n === HOJA_REJILLA) h.clear();
+  }
+  libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), semana, "Balú", "Resetear semana", "", borradas + " peticiones borradas"]);
+  return borradas;
 }

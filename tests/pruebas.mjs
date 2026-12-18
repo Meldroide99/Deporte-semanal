@@ -236,3 +236,22 @@ test("empates: Balú decide con su clave; nadie más puede", () => {
   s.control("52", false, "");
   assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN", ganador: "A" }).error, "Clave incorrecta", "sin clave fijada, nadie decide");
 });
+
+test("resetear: borra peticiones, asignación y archivo de la semana; conserva otras semanas e historial", () => {
+  const s = crearServidor(GS);
+  s.control("51", true);
+  s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] });
+  s.editar("Control", 2, 2, false);
+  s.control("52", true);
+  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "FTX", ventanas: ["L-MAN"] });
+  s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-FIN"] });
+  s.editar("Control", 2, 2, false);
+  const hist = s.hojas.Historial.getLastRow();
+  assert.equal(s.ejecutar("resetear_", "52"), 2);
+  assert.equal(s.get("").asignacion, null);
+  assert.deepEqual(s.get("").semanas, ["51"]);
+  assert.equal(s.filas("Peticiones").length, 1, "la semana 51 sigue");
+  assert.equal(s.hojas.Historial.getLastRow(), hist + 1, "historial anota el reseteo");
+  s.control("52", true);
+  assert.ok(s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-FIN"] }).ok, "se puede volver a pedir");
+});
