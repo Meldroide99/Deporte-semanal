@@ -135,7 +135,7 @@
       }
       // Casillas que Balú dio a esta compañía sin que las pidiera (libres o movidas).
       for (const [id, g] of Object.entries(decisiones)) {
-        if (tiene(g, p.clave) && p.ventanas.indexOf(id) < 0) { fila.obtenidas++; fila.detalle.push(id + " ✓ (Balú)"); }
+        if (tiene(g, p.clave) && p.ventanas.indexOf(id) < 0 && !/-SIN$/.test(id)) { fila.obtenidas++; fila.detalle.push(id + " ✓ (Balú)"); }
       }
       return fila;
     });
