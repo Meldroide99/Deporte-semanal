@@ -239,7 +239,9 @@ function leerControl_() {
   const abierto = c.getRange("B2").getValue() === true;
   const claveBalu = String(c.getRange("B3").getDisplayValue() || "").trim();
   const claveCruda = String(c.getRange("B3").getValue() || "").trim();
-  return { semana, abierto, claveBalu, claveCruda };
+  // B4: semana que Balú cerró con «Final». Solo vale si coincide con la semana actual.
+  const definitiva = !!semana && String(c.getRange("B4").getDisplayValue() || "").trim() === semana;
+  return { semana, abierto, claveBalu, claveCruda, definitiva };
 }
 
 /** Compara la contraseña escrita con Control!B3. Tolera espacios, mayúsculas, puntos de miles y ceros a la izquierda. */
@@ -290,7 +292,7 @@ function doGet(e) {
   const decidibles = asignacion ? leerDecidibles_(ctl.semana) : null;
   const pedidas = asignacion ? leerPedidas_(ctl.semana) : null;
   const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
+  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -304,6 +306,7 @@ function doPost(e) {
     if (!ctl.semana) return respuesta_({ ok: false, error: "Semana sin fijar" });
     if (p.accion === "decidir") return respuesta_(decidir_(p, ctl));
     if (p.accion === "clave") return respuesta_(comprobarClave_(p, ctl));
+    if (p.accion === "finalizar") return respuesta_(finalizar_(p, ctl));
     if (!ctl.abierto) return respuesta_({ ok: false, error: "Plazo cerrado" });
     const errores = REGLAS.validar(p);
     if (errores.length) return respuesta_({ ok: false, error: errores.join("; ") });
@@ -626,6 +629,18 @@ function decidir_(p, ctl) {
   return { ok: true, semana: ctl.semana, abierto: ctl.abierto, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
 }
 
+/** Botón «Final» de la web: cierra el plazo, asigna (conserva las decisiones de Balú) y marca la semana como definitiva. */
+function finalizar_(p, ctl) {
+  const okClave = comprobarClave_(p, ctl);
+  if (!okClave.ok) return okClave;
+  const c = SpreadsheetApp.getActive().getSheetByName(HOJA_CONTROL);
+  c.getRange("B2").setValue(false);
+  c.getRange("A4").setValue("Semana definitiva").setFontWeight("bold");
+  c.getRange("B4").setValue(ctl.semana);
+  asignarAhora();
+  return { ok: true, semana: ctl.semana, abierto: false, definitiva: true, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
+}
+
 /* ---------- Resetear la semana actual ---------- */
 /** Menú: pide confirmación y borra la semana actual. */
 function resetearSemana() {
@@ -651,6 +666,8 @@ function resetear_(semana) {
     if (h && String(h.getRange("B1").getValue()) === semana) h.clear();
     if (h && n === HOJA_REJILLA) h.clear();
   }
+  const ctl = libro.getSheetByName(HOJA_CONTROL);
+  if (ctl && String(ctl.getRange("B4").getDisplayValue()) === semana) ctl.getRange("B4").setValue("");
   libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), semana, "Balú", "Resetear semana", "", borradas + " peticiones borradas"]);
   return borradas;
 }

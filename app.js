@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, pincel: "", tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, pincel: "", ediciones: 0, borrador: {}, guardando: false, definitiva: false, tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -21,8 +21,11 @@
     const q = [];
     if (clave) q.push("clave=" + encodeURIComponent(clave));
     if (semana) q.push("semana=" + encodeURIComponent(semana));
+    const marca = est.ediciones; // si Balú edita mientras llega la respuesta, esta respuesta ya es vieja
     const r = await fetch(URL_API + (q.length ? "?" + q.join("&") : ""), { cache: "no-store" });
-    return r.json();
+    const j = await r.json();
+    if (j && typeof j === "object") Object.defineProperty(j, "_marca", { value: marca });
+    return j;
   }
 
   async function enviar(datos) {
@@ -201,7 +204,9 @@
     let vista = null, vacio = "";
     if (r === "semana") {
       $("t-asig").textContent = est.semana ? "Semana " + est.semana : "Semana actual";
-      if (est.asignacion && est.abierto) $("t-asig").append(" ", el("small", "provisional", "Provisional · plazo abierto"));
+      if (est.asignacion && est.definitiva) $("t-asig").append(" ", el("small", "definitiva", "Definitiva"));
+      else if (est.asignacion && est.abierto) $("t-asig").append(" ", el("small", "provisional", "Provisional · plazo abierto"));
+      if (est.asignacion && sinGuardar() && !est.editar) $("t-asig").append(" ", el("small", "provisional", "Cambios sin guardar"));
       if (est.asignacion) vista = { semana: est.semana, asignacion: est.asignacion, actual: true };
       else vacio = !est.cargado ? "" : "Aún no hay asignación de esta semana. Sale al cerrar el plazo o con «Asignar ahora».";
     } else {
@@ -259,7 +264,12 @@
         x.onclick = (ev) => { ev.stopPropagation(); if (sinClic) return; cambiar([{ casilla: c.id, ganador: "Libre" }], "Quitada " + unidades(r).join(" y ")); };
         b.append(x);
         b.addEventListener("pointerdown", (ev) => empezarArrastre(ev, unidades(r)[0], c.id, b));
-      } else b.append(el("i", "mas", "+"));
+      } else if (r !== "EMPATE") b.append(el("i", "mas", "+"));
+      if (r === "EMPATE") {
+        // Empate al editar: cada candidata se puede arrastrar; tocar la casilla abre el menú para decidir
+        b.classList.add("empate-ed");
+        b.querySelectorAll(".mini").forEach((m, k) => { const u = (dec[c.id] || [])[k]; if (u) m.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); empezarArrastre(ev, u, c.id, m); }); });
+      }
       if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
       b.onclick = () => { if (!sinClic) pulsarCasilla(b, c.id, cand || [], r); };
     };
@@ -358,9 +368,6 @@
       mover.setAttribute("aria-label", "Mover ficha");
       acc.append(mover);
     }
-    const auto = chip("Automático", false, () => cambiar([{ casilla, ganador: "" }], "Automático"));
-    auto.setAttribute("aria-label", "Volver a lo automático");
-    acc.append(auto);
     nodos.push(acc);
     mostrarBocadillo(celda, nodos);
   }
@@ -387,7 +394,10 @@
   function entrarEdicion() { est.editar = true; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); }
   $("editar").onclick = (ev) => {
     ev.stopPropagation();
-    if (est.editar) { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); return; }
+    if (est.editar) {
+      if (sinGuardar()) { guardar().then((ok) => { if (ok) { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); } }); return; }
+      est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); return;
+    }
     if (localStorage.getItem(CLAVE_BALU)) { entrarEdicion(); return; }
     // Pide la contraseña antes de dejar editar
     const f = el("form", "b-entrar");
@@ -423,7 +433,12 @@
     const val = (id) => valorCasilla(a, R.leerId(id));
     const d = unidades(val(destino));
     const cambios = [{ casilla: destino, ganador: juntar(d.includes(unidad) ? d : d.concat(unidad)) }];
-    if (origen) cambios.unshift({ casilla: origen, ganador: juntar(unidades(val(origen)).filter((x) => x !== unidad)) });
+    if (origen) {
+      // Desde un empate: quedan las demás candidatas
+      const vo = val(origen);
+      const us = vo === "EMPATE" ? ((est.decidibles && est.decidibles[origen]) || []) : unidades(vo);
+      cambios.unshift({ casilla: origen, ganador: juntar(us.filter((x) => x !== unidad)) });
+    }
     return cambios;
   }
   /** Clave de una casilla dentro de la asignación: "L-SIN" se guarda como "SIN-L". */
@@ -436,7 +451,16 @@
     b.hidden = !ver;
     if (!ver) { b.replaceChildren(); return; }
     b.style.top = ($("cabecera").offsetHeight + 6) + "px"; // fija bajo la cabecera al bajar por la semana
-    b.replaceChildren(...R.UNIDADES_EDITAR.map((u) => {
+    const n = sinGuardar();
+    const g = el("button", "boton guardar" + (n ? " pendiente" : ""), est.guardando ? "Guardando…" : n ? "Guardar · " + n : "Guardado");
+    g.type = "button"; g.id = "guardar"; g.disabled = !n || est.guardando;
+    g.onclick = () => guardar();
+    const fin = el("button", "boton final", "Final");
+    fin.type = "button"; fin.id = "final"; fin.disabled = est.guardando;
+    fin.onclick = (ev) => { ev.stopPropagation(); pedirFinal(fin); };
+    const acc = el("div", "acciones-edicion");
+    acc.append(g, fin);
+    b.replaceChildren(acc, ...R.UNIDADES_EDITAR.map((u) => {
       const f = el("button", "ficha" + (est.pincel === u ? " activa" : ""));
       f.type = "button";
       f.setAttribute("aria-pressed", est.pincel === u ? "true" : "false");
@@ -510,46 +534,83 @@
   document.addEventListener("dragstart", (e) => { if (e.target.closest && e.target.closest("#asig, #bandeja")) e.preventDefault(); });
 
   /** Aplica los cambios en pantalla al momento y los guarda en la Hoja por orden. Con «Deshacer». */
-  let cola = Promise.resolve(), pendientes = 0;
+  /* Los cambios de Balú se quedan en pantalla (borrador) hasta que pulsa Guardar. El borrador sobrevive a recargar. */
+  const claveBorrador = () => "deporte-borrador-" + est.semana;
+  function leerBorrador() { try { return JSON.parse(localStorage.getItem(claveBorrador()) || "{}"); } catch (e) { return {}; } }
+  function escribirBorrador() {
+    if (Object.keys(est.borrador).length) localStorage.setItem(claveBorrador(), JSON.stringify(est.borrador));
+    else localStorage.removeItem(claveBorrador());
+  }
+  /** Pone el borrador encima de lo que dice la Hoja. */
+  function superponerBorrador() {
+    est.borrador = leerBorrador();
+    const a = est.asignacion;
+    if (!a) return;
+    for (const [casilla, g] of Object.entries(est.borrador)) if (g !== "") a[claveA(casilla)] = g === "Libre" ? "" : g;
+  }
+  const sinGuardar = () => Object.keys(est.borrador).length;
+
   function cambiar(cambios, mensaje, sinDeshacer) {
     const a = est.asignacion || {};
-    const previo = {};
     const inversos = cambios.map((x) => {
       const v = valorCasilla(a, R.leerId(x.casilla));
-      const k = claveA(x.casilla);
-      previo[k] = k in a ? a[k] : undefined;
-      return { casilla: x.casilla, ganador: v === "" ? "Libre" : v === "EMPATE" ? "" : v };
+      return { casilla: x.casilla, ganador: v === "" ? "Libre" : v === "EMPATE" ? "" : v, local: v };
     });
-    // Al momento: lo que se ve (lo automático lo devuelve la Hoja)
-    for (const x of cambios) if (x.ganador !== "") a[claveA(x.casilla)] = x.ganador === "Libre" ? "" : x.ganador;
-    est.asignacion = a; est.moviendo = null;
+    for (const x of cambios) {
+      const k = claveA(x.casilla);
+      a[k] = x.ganador === "Libre" ? "" : x.ganador === "" ? (x.local != null ? x.local : a[k]) : x.ganador;
+      est.borrador[x.casilla] = x.ganador;
+    }
+    escribirBorrador();
+    est.asignacion = a; est.moviendo = null; est.ediciones++;
     cerrarBocadillo(); pintarAsignacion();
     avisar(mensaje, sinDeshacer ? null : () => cambiar(inversos, "Deshecho", true));
-    pendientes++;
-    cola = cola.then(() => decidir(cambios, previo)).finally(() => { pendientes--; });
   }
 
-  async function decidir(cambios, previo) {
+  /** Manda a la Hoja todos los cambios sin guardar, de una vez. */
+  async function guardar() {
+    const lista = Object.entries(est.borrador).map(([casilla, ganador]) => ({ casilla, ganador }));
+    if (!lista.length) return true;
+    if (est.guardando) return false;
     const claveBalu = localStorage.getItem(CLAVE_BALU) || "";
-    if (!claveBalu) { est.editar = false; revertir(previo); avisar("Pulsa Editar y pon la contraseña"); return; }
+    est.guardando = true; pintarBandeja(true);
+    const marca = est.ediciones;
     try {
-      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, cambios }) }).then((x) => x.json());
+      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, cambios: lista }) }).then((x) => x.json());
       if (!r.ok) {
-        if (r.error === "Clave incorrecta") { localStorage.removeItem(CLAVE_BALU); est.editar = false; }
-        revertir(previo);
+        if (r.error === "Clave incorrecta") localStorage.removeItem(CLAVE_BALU);
         avisar("No guardado: " + (r.error || "error"));
-        return;
+        return false;
       }
+      for (const c of lista) if (est.borrador[c.casilla] === c.ganador) delete est.borrador[c.casilla]; // lo cambiado mientras se guardaba sigue pendiente
+      escribirBorrador();
       est.decidibles = r.decidibles || est.decidibles; est.pedidas = r.pedidas || est.pedidas; est.semanas = r.semanas || est.semanas;
-      if (pendientes <= 1) { est.asignacion = r.asignacion; if (!document.body.classList.contains("arrastrando")) pintarAsignacion(); }
-    } catch (e) { revertir(previo); avisar("Sin conexión: no guardado"); }
+      if (r.asignacion && marca === est.ediciones) est.asignacion = r.asignacion;
+      avisar("Guardado");
+      return true;
+    } catch (e) { avisar("Sin conexión: no guardado"); return false; }
+    finally { est.guardando = false; if (!document.body.classList.contains("arrastrando")) pintarAsignacion(); }
   }
 
-  function revertir(previo) {
-    const a = est.asignacion || {};
-    for (const k of Object.keys(previo || {})) { if (previo[k] === undefined) delete a[k]; else a[k] = previo[k]; }
-    pintarAsignacion();
+  /** Final: guarda, cierra el plazo y marca la semana como definitiva. */
+  function pedirFinal(boton) {
+    const ok = el("button", "boton", "Cerrar la semana");
+    ok.type = "button";
+    ok.onclick = async () => {
+      ok.disabled = true;
+      if (!(await guardar())) { ok.disabled = false; return; }
+      try {
+        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "finalizar", claveBalu: localStorage.getItem(CLAVE_BALU) || "" }) }).then((x) => x.json());
+        if (!r.ok) { avisar("No cerrada: " + (r.error || "error")); ok.disabled = false; return; }
+        est.abierto = !!r.abierto; est.definitiva = !!r.definitiva;
+        est.asignacion = r.asignacion; superponerBorrador(); est.semanas = r.semanas || est.semanas;
+        est.editar = false; est.pincel = ""; cerrarBocadillo(); pintar();
+        avisar("Semana definitiva");
+      } catch (e) { avisar("Sin conexión"); ok.disabled = false; }
+    };
+    mostrarBocadillo(boton, [el("div", "b-titulo", "Cerrar la semana"), el("div", "b-nota", "Guarda los cambios, cierra el plazo y la marca como definitiva."), ok]);
   }
+  addEventListener("beforeunload", (e) => { if (sinGuardar()) { e.preventDefault(); e.returnValue = ""; } });
 
   async function verSemana(semana) {
     if (!semana || (est.vista && est.vista.semana === semana)) return;
@@ -623,7 +684,9 @@
     est.cargado = true;
     est.semana = r.semana || "";
     est.abierto = !!r.abierto && !!r.semana;
-    if (!pendientes) est.asignacion = r.asignacion || null; // no pisar cambios de Balú que aún se guardan
+    est.definitiva = !!r.definitiva;
+    // No pisar cambios de Balú hechos mientras llegaba esta respuesta; lo no guardado se pone encima
+    if (r._marca === undefined || r._marca === est.ediciones) { est.asignacion = r.asignacion || null; superponerBorrador(); }
     est.semanas = r.semanas || [];
     est.decidibles = r.decidibles || null;
     est.pedidas = r.pedidas || null;
@@ -669,11 +732,13 @@
 
   async function mandar(accion, ventanas, ciclo) {
     est.ocupado = true; pintarBarra();
+    const antes = est.sel.slice(), cicloAntes = est.ciclo;
     try {
       const r = await enviar({ accion, unidad: est.unidad, cia: est.cia, ciclo: est.unidad === "GT" ? ciclo : "", ventanas });
       if (!r.ok) { avisar(r.error || "No enviada"); if (r.error === "Plazo cerrado") { est.abierto = false; pintar(); } return false; }
       est.semana = r.semana || est.semana; est.abierto = !!r.abierto;
-      est.tocado = false; aplicarPeticion(r);
+      if (igual(est.sel, antes) && est.ciclo === cicloAntes) { est.tocado = false; aplicarPeticion(r); }
+      else est.guardada = r.peticion || null; // siguió marcando mientras se enviaba: no se pisa
       return true;
     } catch (e) {
       avisar("Sin conexión");

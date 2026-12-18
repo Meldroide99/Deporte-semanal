@@ -336,3 +336,20 @@ test("«Sin instalación» es una casilla más: Balú mete y saca unidades", () 
   r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-SIN", ganador: "" });
   assert.equal(r.asignacion["SIN-L"], "E", "automático vuelve a lo pedido");
 });
+
+test("Final: cierra el plazo, conserva lo editado y marca la semana como definitiva", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.editar("Control", 2, 2, false);
+  s.editar("Control", 2, 2, true);
+  assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN-G", ganador: "C,E" }).ok);
+  assert.equal(s.get("").definitiva, false);
+  assert.equal(s.post({ accion: "finalizar", claveBalu: "gato" }).error, "Clave incorrecta");
+  const r = s.post({ accion: "finalizar", claveBalu: "tigre" });
+  assert.ok(r.ok, r.error);
+  const g = s.get("");
+  assert.deepEqual([g.abierto, g.definitiva, g.asignacion["M-MAN-G"], g.asignacion["L-MAN-G"]], [false, true, "C,E", "B"]);
+  s.control("1", true, "tigre");
+  assert.equal(s.get("").definitiva, false, "la semana siguiente empieza sin cerrar");
+});

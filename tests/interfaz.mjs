@@ -34,15 +34,23 @@ async function pagina(ruta = "") {
   await p.route("**/config.js*", (r) => r.fulfill({ contentType: "text/javascript", body: `window.API_URL=${JSON.stringify(API)};` }));
   await p.route(API + "**", async (r) => {
     const q = r.request();
-    if (q.method() === "GET" && retraso) await new Promise((ok) => setTimeout(ok, retraso));
+    // La Hoja lee los datos al recibir la petición; la respuesta llega después (Hoja lenta)
     const cuerpo = q.method() === "POST" ? gs.post(q.postData()) : gs.getQuery(Object.fromEntries(new URL(q.url()).searchParams));
+    if (q.method() === "GET" && retraso) await new Promise((ok) => setTimeout(ok, retraso));
     await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(cuerpo) });
   });
   await p.goto(BASE + (ruta ? "#" + ruta : ""));
+  actual = p;
   return p;
 }
 let retraso = 0;
-const hojaYa = async () => { await new Promise((r) => setTimeout(r, 300)); return gs.get("").asignacion; };
+let actual = null;
+/** Pulsa Guardar si hay cambios pendientes y devuelve lo que tiene la Hoja. */
+const hojaYa = async (pg = actual) => {
+  if (pg && await pg.locator("#guardar:not([disabled])").count()) { await pg.click("#guardar"); await pg.locator("#guardar[disabled]").waitFor(); }
+  await new Promise((r) => setTimeout(r, 150));
+  return gs.get("").asignacion;
+};
 const cerrarB = async (p) => { await p.mouse.click(4, 400); await p.locator("#bocadillo").waitFor({ state: "hidden" }); };
 const pulsada = (p, sel) => p.locator(sel).getAttribute("aria-pressed");
 
@@ -208,12 +216,14 @@ try {
   await p.getByText("Uso libre").first().waitFor();
   assert.equal((await hojaYa())["L-MAN-C"], "");
   await p.click('#asig [data-id="L-MAN-C"]');
-  await p.getByRole("button", { name: "Volver a lo automático" }).click();
+  assert.equal(await p.getByRole("button", { name: /autom/i }).count(), 0, "sin botón Automático");
+  await p.getByRole("button", { name: "Dar a B" }).click();
   await p.locator('#asig [data-id="L-MAN-C"].gt').waitFor();
+  await cerrarB(p);
   assert.equal((await hojaYa())["L-MAN-C"], "B");
   await p.click("#editar");
   assert.equal(await p.locator('#asig [data-id="M-MAN-G"]').isDisabled(), true, "fuera de edición, la casilla no se toca");
-  ok("modo editar: dar casilla vacía, mover ficha, dejar libre y volver a lo automático");
+  ok("modo editar: dar casilla vacía, mover ficha y dejar libre; sin botón Automático");
 
   // 6c. Edición directa: × para quitar, arrastrar fichas (también fijas), añadir desde la bandeja, pincel y Deshacer
   await p.click("#editar");
@@ -232,16 +242,15 @@ try {
     await p.mouse.move(x2, y2, { steps: 2 });
     await p.mouse.up();
   };
-  const hoja = () => gs.get("").asignacion;
   await p.locator('#asig [data-id="X-FIN-G"] .quitar').click();
   await p.locator('#asig [data-id="X-FIN-G"].vacia').waitFor();
   await p.waitForFunction(() => true);
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(hoja()["X-FIN-G"], "", "× quita la ficha");
+  assert.equal((await hojaYa())["X-FIN-G"], "", "× quita la ficha");
   await arrastrar('#asig [data-id="L-FIN-G"]', '#asig [data-id="S-TAR-N"]');
   await p.locator('#asig [data-id="S-TAR-N"].fija.CAB').waitFor();
   await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual([hoja()["L-FIN-G"], hoja()["S-TAR-N"]], ["", "CAB"], "arrastrar la fija de CAB al sábado tarde");
+  assert.deepEqual([(await hojaYa())["L-FIN-G"], (await hojaYa())["S-TAR-N"]], ["", "CAB"], "arrastrar la fija de CAB al sábado tarde");
   {
     // Desde la bandeja hasta una casilla fuera de la pantalla: la página baja sola
     await p.evaluate(() => scrollTo(0, 0));
@@ -260,18 +269,18 @@ try {
   }
   await p.locator('#asig [data-id="J-TAR-N"].gt').waitFor();
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(hoja()["J-TAR-N"], "D", "añadir desde la bandeja");
+  assert.equal(gs.get("").asignacion["J-TAR-N"] || "", "", "sin Guardar, la Hoja aún no cambia");
   await p.getByRole("button", { name: "Deshacer" }).click();
   await p.locator('#asig [data-id="J-TAR-N"].vacia').waitFor();
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(hoja()["J-TAR-N"], "", "Deshacer");
+  assert.equal((await hojaYa())["J-TAR-N"], "", "Deshacer");
   await p.click('#bandeja [aria-label="Poner A"]');
   await p.click('#asig [data-id="V-MAN-G"]');
   await p.click('#asig [data-id="V-MAN-C"]');
   await p.locator('#asig [data-id="V-MAN-C"].gt').waitFor();
   await p.click('#bandeja [aria-label="Poner A"]');
   await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual([hoja()["V-MAN-G"], hoja()["V-MAN-C"]], ["A", "A"], "pincel: tocar casillas para poner A");
+  assert.deepEqual([(await hojaYa())["V-MAN-G"], (await hojaYa())["V-MAN-C"]], ["A", "A"], "pincel: tocar casillas para poner A");
   // Arrastre con el dedo (pantalla táctil)
   const cdp = await p.context().newCDPSession(p);
   const toque = async (tipo, x, y) => cdp.send("Input.dispatchTouchEvent", { type: tipo, touchPoints: tipo === "touchEnd" ? [] : [{ x, y }] });
@@ -284,7 +293,7 @@ try {
   }
   await p.locator('#asig [data-id="V-FIN-N"].gt').waitFor();
   await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual([hoja()["V-MAN-G"], hoja()["V-FIN-N"]], ["", "A"], "arrastrar con el dedo");
+  assert.deepEqual([(await hojaYa())["V-MAN-G"], (await hojaYa())["V-FIN-N"]], ["", "A"], "arrastrar con el dedo");
   // Varias unidades en la misma casilla y fila «Sin instalación» editable
   await arrastrar('#bandeja [aria-label="Poner B"]', '#asig [data-id="V-FIN-N"]');
   await p.locator('#asig [data-id="V-FIN-N"].varias').waitFor();
@@ -311,6 +320,86 @@ try {
   await p.click("#editar");
   assert.ok(await p.locator("#bandeja").isHidden());
   ok("edición directa: ×, arrastrar (también fijas y con el dedo), bandeja, pincel y Deshacer");
+
+  // 6d. Hoja lenta: una respuesta vieja que llega mientras Balú edita no borra lo editado
+  {
+    const q = await pagina("semana");
+    await q.evaluate(() => { localStorage.setItem("deporte-unidad", JSON.stringify({ unidad: "GT", cia: "B", ciclo: "TRAINING" })); localStorage.setItem("deporte-clave-balu", "tigre"); });
+    retraso = 2500;
+    await q.reload();
+    await q.locator("#editar:not([hidden])").waitFor();
+    await q.click("#editar");
+    await q.locator("#asig.editando").waitFor();
+    await q.click('#bandeja [aria-label="Poner E"]');
+    await q.click('#asig [data-id="S-MAN-G"]');
+    await q.click('#asig [data-id="S-MAN-C"]');
+    await new Promise((r) => setTimeout(r, 4000)); // llega la respuesta lenta, pedida antes de editar
+    retraso = 0;
+    assert.equal(await q.locator('#asig [data-id="S-MAN-G"].gt').count(), 1, "lo editado sigue en pantalla");
+    assert.equal(await q.locator('#asig [data-id="S-MAN-C"].gt').count(), 1, "lo editado sigue en pantalla");
+    const h = await hojaYa(q);
+    assert.deepEqual([h["S-MAN-G"], h["S-MAN-C"]], ["E", "E"], "y está guardado");
+    await q.close();
+  }
+  ok("con la Hoja lenta, editar no se resetea");
+
+  // 6e. Empate al editar (dos compañías piden la misma casilla), Guardar y Final
+  gs.editar("Control", 2, 2, true);
+  gs.post({ accion: "guardar", unidad: "GT", cia: "C", ciclo: "LFX", ventanas: ["S-FIN-G"] });
+  gs.post({ accion: "guardar", unidad: "GT", cia: "E", ciclo: "MOUT", ventanas: ["S-FIN-G"] });
+  gs.editar("Control", 2, 2, false);
+  assert.equal(gs.get("").asignacion["S-FIN-G"], "EMPATE");
+  {
+    const q = await pagina("semana");
+    await q.evaluate(() => localStorage.setItem("deporte-clave-balu", "tigre"));
+    await q.locator("#editar:not([hidden])").waitFor();
+    await q.click("#editar");
+    const emp = q.locator('#asig [data-id="S-FIN-G"]');
+    await emp.scrollIntoViewIfNeeded();
+    assert.equal(await emp.locator(".mas").count(), 0, "sin «+» encima de las banderas del empate");
+    assert.deepEqual(await emp.locator(".mini .ciclo").allTextContents(), ["MOUT", "LFX"], "cada candidata con su ciclo");
+    const bb = await emp.boundingBox();
+    await q.screenshot({ path: "/tmp/empate.png", clip: { x: Math.max(0, bb.x - 200), y: bb.y - 60, width: 390 - Math.max(0, bb.x - 200), height: 160 } });
+    await emp.click();
+    assert.equal(await q.locator("#bocadillo .chip.pidio").count(), 2, "el menú marca a las dos que la pidieron");
+    await q.getByRole("button", { name: "Dar a C", exact: true }).click();
+    await cerrarB(q);
+    await q.locator('#asig [data-id="S-FIN-G"].gt').waitFor();
+    assert.equal((await hojaYa(q))["S-FIN-G"], "C", "Balú decide el empate");
+    await q.close();
+  }
+  {
+    const q = await pagina("semana");
+    await q.evaluate(() => localStorage.setItem("deporte-clave-balu", "tigre"));
+    await q.locator("#editar:not([hidden])").waitFor();
+    await q.click("#editar");
+    await q.locator("#asig.editando").waitFor();
+    assert.equal(await q.locator("#guardar").textContent(), "Guardado");
+    await q.click('#bandeja [aria-label="Poner C"]');
+    await q.click('#asig [data-id="J-MAN-G"]');
+    await q.click('#asig [data-id="J-MAN-C"]');
+    assert.equal(await q.locator("#guardar").textContent(), "Guardar · 2", "contador de cambios sin guardar");
+    assert.equal(gs.get("").asignacion["J-MAN-G"] || "", "", "sin Guardar, la Hoja no cambia");
+    await q.reload();
+    await q.locator('#asig [data-id="J-MAN-G"].gt').waitFor(); // recargar no pierde el borrador
+    await q.locator("#t-asig .provisional", { hasText: "Cambios sin guardar" }).waitFor();
+    await q.click("#editar");
+    await q.locator("#asig.editando").waitFor();
+    await q.click("#guardar");
+    await q.locator("#guardar[disabled]", { hasText: "Guardado" }).waitFor();
+    assert.deepEqual([gs.get("").asignacion["J-MAN-G"], gs.get("").asignacion["J-MAN-C"]], ["C", "C"], "Guardar manda todo");
+    await q.click('#asig [data-id="J-MAN-N"]');
+    await q.getByRole("button", { name: "Dar a CSS" }).click();
+    await cerrarB(q);
+    await q.click("#final");
+    await q.getByRole("button", { name: "Cerrar la semana" }).click();
+    await q.getByText("Semana definitiva").first().waitFor();
+    await q.locator("#t-asig .definitiva").waitFor();
+    const g = gs.get("");
+    assert.deepEqual([g.definitiva, g.abierto, g.asignacion["J-MAN-N"]], [true, false, "CSS"], "Final guarda lo pendiente y cierra");
+    await q.close();
+  }
+  ok("Guardar con contador, borrador que sobrevive a recargar y Final que cierra la semana");
 
   // 7. Impresión: los 6 días a la vez
   await p.emulateMedia({ media: "print" });

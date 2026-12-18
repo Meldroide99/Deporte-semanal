@@ -352,3 +352,25 @@ img.bandera, img.escudo { -webkit-user-drag: none; user-select: none; }
 .celda .mini .ciclo { font-size: 7px; line-height: 1; font-weight: 600; opacity: .9; }
 .celda.empate .mini .ciclo { color: #1F2A36; }
 @media (min-width: 700px) { .celda .mini .ciclo { font-size: 8px; } }
+
+/* Guardar y Final, dentro de la bandeja (siempre a la vista al editar) */
+.bandeja .acciones-edicion { order: 99; display: flex; gap: 6px; margin-left: auto; }
+.bandeja .acciones-edicion .boton { height: 34px; padding: 0 14px; font-size: 13px; }
+.bandeja .guardar.pendiente { background: var(--acento); color: var(--acento-texto); border-color: transparent; }
+.bandeja .guardar[disabled] { opacity: .55; }
+.bandeja .final { border-color: color-mix(in srgb, #3C8D5A 70%, transparent); }
+.definitiva { font-family: var(--sans, inherit); font-size: 11px; font-weight: 650; color: #7fd19a; border: 1px solid color-mix(in srgb, #3C8D5A 70%, transparent); border-radius: 8px; padding: 1px 7px; vertical-align: middle; }
+
+/* Empate: candidatas en pequeño, una al lado de otra, con su ciclo */
+.celda.empate { flex-wrap: wrap; align-content: center; gap: 1px 3px; padding: 2px 1px; }
+.celda.empate .mini { display: inline-flex; align-items: center; min-width: 0; }
+.celda.empate .mini .bandera { height: 9px; width: auto; aspect-ratio: 3 / 2; box-shadow: 0 0 0 1px rgba(31,42,54,.5); }
+.celda.empate .mini .ciclo { font-size: 7px; }
+@media (min-width: 700px) { .celda.empate .mini .bandera { height: 12px; } .celda.empate .mini .ciclo { font-size: 8px; } }
+.rejilla.editando .celda.empate-ed .mini { cursor: grab; touch-action: none; }
+@media print { .celda.empate .mini .bandera { height: 12px; } }
+/* Una línea por unidad: bandera y ciclo al lado (caben dos o tres en la casilla del móvil) */
+.celda.varias, .celda.empate { flex-direction: column; flex-wrap: nowrap; justify-content: center; }
+.celda.varias .mini, .celda.empate .mini { flex-direction: row; gap: 2px; line-height: 1; max-width: 100%; }
+.celda.varias .mini .ciclo, .celda.empate .mini .ciclo { font-size: 6.5px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; }
+@media (min-width: 700px) { .celda.varias .mini .ciclo, .celda.empate .mini .ciclo { font-size: 8px; } }
