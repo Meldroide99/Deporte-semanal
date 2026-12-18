@@ -1,4 +1,4 @@
-// Simulador mínimo de Google Sheets + Apps Script para probar apps-script/Codigo.gs sin Google.
+// Simulador mínimo de Google Sheets + Apps Script para probar apps-script/logica.js sin Google.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -37,7 +37,7 @@ class Hoja {
   clear() { this.celdas = []; }
 }
 
-export function crearServidor(ruta) {
+export function crearServidor(ruta, extra = {}) {
   const hojas = {};
   const libro = {
     getSheetByName: (n) => hojas[n] || null,
@@ -55,9 +55,11 @@ export function crearServidor(ruta) {
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Date, JSON, console,
+    ...extra,
   };
   vm.createContext(ctx);
   vm.runInContext(readFileSync(ruta, "utf8"), ctx);
+  if (extra.antes) extra.antes(ctx);
   ctx.preparar();
   return {
     hojas,
@@ -66,7 +68,7 @@ export function crearServidor(ruta) {
     getQuery(q) { return JSON.parse(ctx.doGet({ parameter: q }).texto); },
     post(datos) { return JSON.parse(ctx.doPost({ postData: { contents: typeof datos === "string" ? datos : JSON.stringify(datos) } }).texto); },
     ejecutar(fn, ...args) { return ctx[fn](...args); },
-    editar(hoja, f, c, valor) { const r = hojas[hoja].getRange(f, c); r.setValue(valor); ctx.onEdit({ range: r }); },
+    editar(hoja, f, c, valor) { const r = hojas[hoja].getRange(f, c); r.setValue(valor); (ctx.onEdit || ctx.alEditar)({ range: r }); },
     filas(n) { return hojas[n].getRange(2, 1, Math.max(hojas[n].getLastRow() - 1, 0), 7).getValues(); },
   };
 }

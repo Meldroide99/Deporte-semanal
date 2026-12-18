@@ -10,35 +10,14 @@ Jefe (QR) → Web (GitHub Pages) → Hoja de Google (Apps Script)
 
 ## Puesta en marcha (una sola vez)
 
-1. Crea una Hoja de Google nueva. Nombre: «Deporte semanal».
-2. Menú **Extensiones → Apps Script**.
-3. Borra lo que haya. Pega entero el archivo [`apps-script/Codigo.gs`](apps-script/Codigo.gs). Guarda.
-4. Arriba, elige la función **preparar** y pulsa **Ejecutar**. Acepta los permisos.
-   Se crean las pestañas Control, Peticiones e Historial.
-5. **Implementar → Nueva implementación → Aplicación web.**
-   - Ejecutar como: **Yo**.
-   - Quién tiene acceso: **Cualquier usuario**.
-6. Copia la dirección que termina en `/exec` y pásasela a Claude.
-   Claude la pone en `config.js`.
+1. En la Hoja: **Extensiones → Apps Script**.
+2. Borra todos los archivos de código. Crea uno y pega entero [`apps-script/Cargador.gs`](apps-script/Cargador.gs). Guarda.
+3. Elige la función **instalar** y pulsa **Ejecutar**. Acepta los permisos (Hoja, conexión externa y activadores).
+4. **Implementar → Gestionar implementaciones → lápiz → Versión: Nueva versión → Implementar.** La dirección `/exec` no cambia.
 
-## Actualizar el código de la Hoja
-
-Cuando Claude cambie `apps-script/Codigo.gs`:
-1. En Apps Script, borra todo y pega el `Codigo.gs` nuevo. Guarda.
-2. **Implementar → Gestionar implementaciones → lápiz (Editar) → Versión: Nueva versión → Implementar.**
-   Así la dirección `/exec` no cambia.
-
-## Resetear una semana
-
-Menú **Deporte → Resetear semana actual…**. Pide confirmación.
-Borra las peticiones, la asignación y la copia en Archivo de la semana de Control!B1.
-Las otras semanas y el Historial no se tocan.
-
-## Clave de Balú
-
-En **Control**, celda **B3**, escribe una clave solo tuya.
-En la web, al tocar una casilla amarilla (empate), sale un bocadillo con las unidades empatadas.
-La primera vez pide la clave; el móvil la recuerda. Sin clave en B3, nadie puede decidir desde la web.
+Desde ese momento, la Hoja lee la lógica de GitHub (`apps-script/logica.js`).
+Cada cambio llega solo en unos 10 minutos. Para forzarlo ya: ejecuta **actualizarYa** desde el editor.
+Si GitHub no responde, la Hoja usa la última copia guardada.
 
 ## Cada semana
 
@@ -64,6 +43,7 @@ La web muestra la asignación a todos, con un selector para ver semanas pasadas.
 | `reglas.js` | Ventanas, lotes y casillas fijas. Fuente única |
 | `config.js` | Dirección de la Hoja. Vacía = modo prueba |
 | `apps-script/servidor.js` | Lógica de la Hoja |
-| `apps-script/Codigo.gs` | Archivo que se pega en Google. Se genera con `npm run generar` |
+| `apps-script/logica.js` | Lógica completa que descarga la Hoja. Se genera con `npm run generar` |
+| `apps-script/Cargador.gs` | Lo único que se pega en Google, una vez |
 | `cartel/Cartel_QR_deporte.pdf` | Cartel A4 con QR. Se genera con `python3 herramientas/cartel_qr.py` |
 | `tests/` | Pruebas automáticas (`npm test`, `npm run test:web`) |

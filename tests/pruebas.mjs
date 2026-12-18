@@ -7,7 +7,7 @@ import { generar } from "../herramientas/generar-gs.mjs";
 import { crearServidor } from "./simulador-google.mjs";
 
 const R = createRequire(import.meta.url)("../reglas.js");
-const GS = new URL("../apps-script/Codigo.gs", import.meta.url).pathname;
+const GS = new URL("../apps-script/logica.js", import.meta.url).pathname;
 
 test("la semana tiene 6 mañanas de GT, 11 lotes y la tarde del sábado libre", () => {
   const s = R.semana();
@@ -54,7 +54,7 @@ test("orden del día: la primera casilla marcada es la 1ª", () => {
   assert.deepEqual(R.ordenDelDia(["L-TAR", "M-MAN", "L-MAN"]), { "L-TAR": 1, "M-MAN": 1, "L-MAN": 2 });
 });
 
-test("Codigo.gs está al día con reglas.js y servidor.js", () => {
+test("logica.js está al día con reglas.js y servidor.js", () => {
   assert.equal(readFileSync(GS, "utf8"), generar());
 });
 
@@ -254,4 +254,36 @@ test("resetear: borra peticiones, asignación y archivo de la semana; conserva o
   assert.equal(s.hojas.Historial.getLastRow(), hist + 1, "historial anota el reseteo");
   s.control("52", true);
   assert.ok(s.post({ accion: "guardar", unidad: "ART", ventanas: ["L-FIN"] }).ok, "se puede volver a pedir");
+});
+
+test("cargador: descarga logica.js de GitHub, guarda copia y funciona sin red", () => {
+  const LOGICA = readFileSync(GS, "utf8");
+  const CARGADOR = new URL("../apps-script/Cargador.gs", import.meta.url).pathname;
+  let red = true, descargas = 0;
+  const props = {}, cache = {}, activadores = [];
+  const extra = {
+    UrlFetchApp: { fetch: () => { descargas++; if (!red) throw new Error("sin red"); return { getResponseCode: () => 200, getContentText: () => LOGICA }; } },
+    PropertiesService: { getScriptProperties: () => ({ setProperties: (o) => Object.assign(props, o), getProperty: (k) => props[k] ?? null }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
+    ScriptApp: {
+      getProjectTriggers: () => activadores.slice(), deleteTrigger: (t) => activadores.splice(activadores.indexOf(t), 1),
+      newTrigger: (fn) => ({ forSpreadsheet: () => ({ onOpen: () => ({ create: () => activadores.push(fn + ":abrir") }), onEdit: () => ({ create: () => activadores.push(fn + ":editar") }) }) }),
+    },
+    antes: (ctx) => { ctx.SpreadsheetApp.getUi = () => ({ createMenu: () => { const m = { addItem: () => m, addSeparator: () => m, addToUi: () => m }; return m; } }); },
+  };
+  const s = crearServidor(CARGADOR, extra);
+  assert.equal(descargas, 1);
+  assert.ok(Number(props.copia_n) >= 2, "copia guardada en trozos");
+  s.ejecutar("instalar");
+  s.ejecutar("instalar");
+  assert.deepEqual(activadores.sort(), ["alAbrir:abrir", "alEditar:editar"], "sin activadores duplicados");
+  s.control("52", true);
+  assert.ok(s.post({ accion: "guardar", unidad: "CAB", ventanas: ["M-FIN"] }).ok);
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["M-FIN"], "CAB", "onEdit vía activador alEditar");
+  // Sin red y sin caché: usa la copia
+  red = false; for (const k in cache) delete cache[k];
+  const s2 = crearServidor(CARGADOR, extra);
+  s2.control("52", true);
+  assert.equal(s2.get("").semana, "52");
 });

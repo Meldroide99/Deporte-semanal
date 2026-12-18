@@ -19,7 +19,7 @@ const web = createServer((q, r) => {
 const BASE = "http://localhost:" + web.address().port + "/";
 const API = "https://script.simulado/exec";
 
-const gs = crearServidor(join(raiz, "apps-script/Codigo.gs"));
+const gs = crearServidor(join(raiz, "apps-script/logica.js"));
 gs.control("16-22 dic", true);
 
 const navegador = await chromium.launch();

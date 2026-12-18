@@ -1,4 +1,4 @@
-/* ARCHIVO GENERADO por herramientas/generar-gs.mjs. No editar a mano: copiar entero en Apps Script. */
+/* ARCHIVO GENERADO por herramientas/generar-gs.mjs. No editar a mano. Lo carga apps-script/Cargador.gs. */
 
 /* Datos y reglas del deporte semanal. Fuente única para la web y las pruebas.
    La copia en apps-script/Codigo.gs debe coincidir (lo comprueba tests/pruebas.mjs). */
