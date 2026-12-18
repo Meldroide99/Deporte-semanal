@@ -161,6 +161,9 @@ main > * { width: 100%; max-width: 560px; }
 .celda.sin-res { min-height: 30px; flex-direction: column; gap: 3px; padding: 3px 1px; border: 1px dashed var(--borde); }
 .sin-res .sin-cia { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; }
 .sin-res .bandera { height: 13px; }
+.sin-res .escudo { height: 18px; }
+.celda.sin-res { background: rgba(var(--vidrio-rgb), .25); color: var(--texto); }
+.celda.sin-res[disabled] { opacity: 1; cursor: default; }
 .sin-res .ciclo { color: var(--texto-2); }
 
 /* Bocadillo de Balú */
@@ -333,3 +336,13 @@ body.arrastrando, body.arrastrando * { cursor: grabbing !important; }
 img.bandera, img.escudo { -webkit-user-drag: none; user-select: none; }
 .aviso { pointer-events: none; } .aviso.visible button { pointer-events: auto; }
 @media (min-width: 700px) { .rejilla.editando .celda .quitar { width: 16px; height: 16px; font-size: 12px; } }
+
+/* Varias unidades en una casilla */
+.celda.varias { background: #2F5D8C; color: #fff; flex-wrap: wrap; align-content: center; gap: 1px 2px; padding: 2px 1px; }
+.celda.varias .mini { display: inline-flex; align-items: center; gap: 2px; border-radius: 3px; touch-action: none; }
+.celda.varias .mini .bandera { height: 9px; box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
+.celda.varias .mini .escudo { height: 12px; }
+.celda.varias .mini .nom { display: none; font-size: 9px; }
+@media (min-width: 700px) { .celda.varias .mini .bandera { height: 12px; } .celda.varias .mini .escudo { height: 16px; } .celda.varias .mini .nom { display: inline; } }
+.rejilla.editando .celda.varias .mini { cursor: grab; }
+.rejilla.editando .celda.varias .mini.origen { opacity: .35; }

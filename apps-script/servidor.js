@@ -145,8 +145,21 @@ function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
 function deNombre_(n) { n = String(n || "").trim(); return !n || n === LIBRE_ || n === "CAB" || n === "ART" ? n : "GT-" + n; }
 const LIBRE_ = "Libre"; // decisión de Balú: dejar la casilla en uso libre
 const OPCIONES_ = () => REGLAS.UNIDADES_EDITAR.concat(LIBRE_);
+/** Decisión de Balú normalizada: "Libre", "B" o varias unidades "B,CSS". Si no vale, "". */
+function decValida_(texto) {
+  const t = String(texto || "").trim();
+  if (!t) return "";
+  if (t === LIBRE_) return t;
+  const partes = t.split(/\s*,\s*/).filter(Boolean);
+  const vistas = [];
+  for (const u of partes) { if (REGLAS.UNIDADES_EDITAR.indexOf(u) < 0) return ""; if (vistas.indexOf(u) < 0) vistas.push(u); }
+  return vistas.join(",");
+}
 
 /** Fila de Asignación de una casilla fija (CAB/ART) o libre (sábado tarde): Balú también puede cambiarla. */
+function filaSin_(dia, lista, dec) {
+  return [dia + "-SIN", REGLAS.DIAS_LARGO[dia], "Sin instalación", "", lista || "", "", "", dec || ""];
+}
 function filaFija_(c, dec) {
   const v = REGLAS.VENTANAS.find((x) => x.id === c.ventana);
   return [c.id, REGLAS.DIAS_LARGO[c.dia], v.nombre, REGLAS.INST_LARGO[c.inst], c.tipo === "FIJA" ? c.fija : "Uso libre", "", "", dec || ""];
@@ -179,7 +192,7 @@ function filasAsignacion_(semana) {
 /** Decisiones de Balú ya escritas para esta semana: {casilla: clave}. */
 function leerDecisiones_(semana) {
   const res = {};
-  for (const f of filasAsignacion_(semana) || []) if (f.decision) res[f.casilla] = deNombre_(f.decision);
+  for (const f of filasAsignacion_(semana) || []) { const d = decValida_(f.decision); if (d) res[f.casilla] = d.split(",").map(deNombre_).join(","); }
   return res;
 }
 
@@ -198,7 +211,7 @@ function asignarAhora() {
   const filas = [], fondos = [], listas = [];
   for (const c of REGLAS.semana()) {
     if (c.tipo !== "PEDIBLE") {
-      const dec = decisiones[c.id] && OPCIONES_().indexOf(nombre_(decisiones[c.id])) >= 0 ? nombre_(decisiones[c.id]) : "";
+      const dec = decValida_(String(decisiones[c.id] || "").split(",").map(nombre_).join(","));
       filas.push(filaFija_(c, dec));
       fondos.push(new Array(CAB_ASIGNACION.length).fill(dec ? "#e3f1e6" : "#f4f4f4"));
       listas.push(OPCIONES_());
@@ -208,15 +221,22 @@ function asignarAhora() {
     const v = REGLAS.VENTANAS.find((x) => x.id === c.ventana);
     const resultado = r.estado === "ASIGNADA" ? nombre_(r.ganador) : r.estado === "EMPATE" ? "EMPATE: " + r.candidatos.map(nombre_).join(" / ") : "Uso libre";
     const sin = r.estado === "LIBRE" ? r.candidatos.map(nombre_).join(", ") : "";
-    const dec = decisiones[c.id] && OPCIONES_().indexOf(nombre_(decisiones[c.id])) >= 0 ? nombre_(decisiones[c.id]) : "";
+    const dec = decValida_(String(decisiones[c.id] || "").split(",").map(nombre_).join(","));
     filas.push([c.id, REGLAS.DIAS_LARGO[c.dia], v.nombre, REGLAS.INST_LARGO[c.inst], resultado, r.pedidas.map(nombre_).join(", "), sin, dec]);
     const color = dec ? "#e3f1e6" : r.estado === "EMPATE" ? "#fff2b3" : r.estado === "LIBRE" ? (sin ? "#fdebd3" : "#eeeeee") : "#ffffff";
     fondos.push(new Array(CAB_ASIGNACION.length).fill(color));
     listas.push(OPCIONES_());
   }
+  // Fila «Sin instalación» de cada día: Balú también mete y saca unidades
+  for (const d of REGLAS.DIAS) {
+    const dec = decValida_(String(decisiones[d + "-SIN"] || "").split(",").map(nombre_).join(","));
+    filas.push(filaSin_(d, (res.sin[d] || []).map(nombre_).join(","), dec));
+    fondos.push(new Array(CAB_ASIGNACION.length).fill(dec ? "#e3f1e6" : "#f7f3ea"));
+    listas.push(OPCIONES_());
+  }
   h.getRange(4, 1, filas.length, CAB_ASIGNACION.length).setValues(filas).setBackgrounds(fondos);
   listas.forEach((l, i) => {
-    if (l.length) h.getRange(4 + i, COL_DECISION).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(l, true).build());
+    if (l.length) h.getRange(4 + i, COL_DECISION).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(l, true).setAllowInvalid(true).build());
   });
   escribirConteo_();
   escribirRejilla_();
@@ -249,10 +269,15 @@ function leerAsignacion_(semana) {
   const filas = filasAsignacion_(semana);
   if (!filas) return null;
   const res = {};
-  for (const f of filas) res[f.casilla] = f.decision === LIBRE_ ? "" : f.decision || (f.resultado.indexOf("EMPATE") === 0 ? "EMPATE" : f.resultado === "Uso libre" ? "" : f.resultado);
+  for (const f of filas) { if (/-SIN$/.test(f.casilla)) continue; const d = decValida_(f.decision); res[f.casilla] = d === LIBRE_ ? "" : d || (f.resultado.indexOf("EMPATE") === 0 ? "EMPATE" : f.resultado === "Uso libre" ? "" : f.resultado); }
   const pet = leerPeticiones_(semana);
   const r = REGLAS.asignar(pet);
   for (const d of Object.keys(r.sin)) res["SIN-" + d] = r.sin[d].map(nombre_).join(",");
+  for (const f of filas) {
+    if (!/-SIN$/.test(f.casilla)) continue;
+    const d = decValida_(f.decision);
+    if (d) res["SIN-" + f.casilla.split("-")[0]] = d === LIBRE_ ? "" : d;
+  }
   for (const p of pet) res["CICLO-" + nombre_(p.clave)] = p.ciclo;
   return res;
 }
@@ -283,6 +308,7 @@ function escribirRejilla_() {
       const r = c.id in a ? a[c.id] || "" : c.fija;
       if (r === "" && c.tipo === "LIBRE") { fv.push("Uso libre"); ff.push(COLOR.LIBRE); ft.push("#888888"); }
       else if (r === "CAB" || r === "ART") { fv.push(r); ff.push(COLOR[r]); ft.push("#FFFFFF"); }
+      else if (r.indexOf(",") > 0) { fv.push(r.split(",").map((u) => u + (u === "CAB" || u === "ART" ? "" : ciclo(u))).join(" + ")); ff.push(COLOR.GT); ft.push("#FFFFFF"); }
       else if (r === "") { fv.push(""); ff.push(COLOR.PEDIBLE); ft.push("#888888"); }
       else if (r === "EMPATE") { fv.push("Empate"); ff.push(COLOR.EMPATE); ft.push(COLOR.OSCURO); }
       else { fv.push(r + ciclo(r)); ff.push(COLOR.GT); ft.push("#FFFFFF"); }
@@ -361,7 +387,7 @@ function leerPedidas_(semana) {
 
 /**
  * {accion:"decidir", claveBalu, cambios:[{casilla, ganador}]} (o casilla y ganador sueltos).
- * ganador: A, B, C, D, E, CSS, CAB, ART | "Libre" (forzar uso libre) | "" (volver a lo automático).
+ * ganador: A, B, C, D, E, CSS, CAB, ART, o varias "B,CSS" | "Libre" (forzar uso libre) | "" (volver a lo automático).
  * Balú puede cambiar cualquier casilla, también las fijas: dar, quitar o mover una ficha (dos cambios).
  */
 function decidir_(p, ctl) {
@@ -375,12 +401,13 @@ function decidir_(p, ctl) {
   filas.forEach((f, i) => { pos[f.casilla] = i + 4; });
   for (const c of cambios) {
     const k = REGLAS.leerId(c.casilla);
-    if (!k || k.sin) return { ok: false, error: "Casilla no válida" };
-    if (!pos[c.casilla]) { // asignación hecha antes de poder editar fijas: añade la fila
-      h.appendRow(filaFija_(k, ""));
+    if (!k) return { ok: false, error: "Casilla no válida" };
+    if (!pos[c.casilla]) { // asignación hecha antes de poder editar fijas o «Sin instalación»: añade la fila
+      h.appendRow(k.sin ? filaSin_(k.dia, "", "") : filaFija_(k, ""));
       pos[c.casilla] = h.getLastRow();
     }
-    if (c.ganador !== "" && OPCIONES_().indexOf(c.ganador) < 0) return { ok: false, error: "Compañía no válida" };
+    if (c.ganador !== "" && !decValida_(c.ganador)) return { ok: false, error: "Compañía no válida" };
+    c.ganador = decValida_(c.ganador);
   }
   for (const c of cambios) {
     h.getRange(pos[c.casilla], COL_DECISION).setValue(c.ganador);

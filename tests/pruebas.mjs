@@ -155,7 +155,7 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.equal(s.post({ accion: "clave", claveBalu: "gato" }).error, "Clave incorrecta");
   assert.ok(s.post({ accion: "clave", claveBalu: "tigre" }).ok, "comprobar la clave al pulsar Editar");
   assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "Z" }).error, "Compañía no válida");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-SIN", ganador: "B" }).error, "Casilla no válida");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-XYZ", ganador: "B" }).error, "Casilla no válida");
   let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "CSS" });
   assert.ok(r.ok, r.error);
   assert.equal(r.asignacion["L-MAN-G"], "CSS");
@@ -301,4 +301,38 @@ test("Balú toca todo: fijas de CAB y ART, sábado tarde, A y D", () => {
   assert.equal(r.asignacion["L-FIN-G"], "CAB", "automático devuelve la fija");
   s.editar("Control", 2, 2, false);
   assert.equal(s.get("").asignacion["S-TAR-N"], "ART", "reasignar conserva los cambios en fijas");
+});
+
+test("varias unidades en una misma casilla", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.editar("Control", 2, 2, false);
+  let r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "B,CSS" });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.asignacion["L-MAN-G"], "B,CSS");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-FIN-G", ganador: "CAB, E, E" });
+  assert.equal(r.asignacion["L-FIN-G"], "CAB,E", "normaliza espacios y repetidas");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-C", ganador: "B,Z" }).error, "Compañía no válida");
+  const conteo = s.hojas.Conteo.getRange(4, 1, 1, 7).getValues()[0];
+  assert.equal(conteo[3], 1, "B cuenta la casilla compartida");
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["L-MAN-G"], "B,CSS", "reasignar conserva las casillas compartidas");
+  assert.equal(s.get("", "52").historico.asignacion["L-FIN-G"], "CAB,E", "archivado");
+});
+
+test("«Sin instalación» es una casilla más: Balú mete y saca unidades", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("E", "FTX", ["L-SIN"]));
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["SIN-L"], "E");
+  let r = s.post({ accion: "decidir", claveBalu: "tigre", cambios: [{ casilla: "L-SIN", ganador: "Libre" }, { casilla: "M-SIN", ganador: "E,CAB" }] });
+  assert.ok(r.ok, r.error);
+  assert.deepEqual([r.asignacion["SIN-L"], r.asignacion["SIN-M"]], ["", "E,CAB"]);
+  assert.equal(r.asignacion["L-SIN"], undefined, "no se cuela como casilla de la rejilla");
+  s.editar("Control", 2, 2, false);
+  assert.equal(s.get("").asignacion["SIN-M"], "E,CAB", "reasignar lo conserva");
+  r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-SIN", ganador: "" });
+  assert.equal(r.asignacion["SIN-L"], "E", "automático vuelve a lo pedido");
 });

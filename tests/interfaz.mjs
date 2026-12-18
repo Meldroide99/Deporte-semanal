@@ -42,6 +42,8 @@ async function pagina(ruta = "") {
   return p;
 }
 let retraso = 0;
+const hojaYa = async () => { await new Promise((r) => setTimeout(r, 300)); return gs.get("").asignacion; };
+const cerrarB = async (p) => { await p.mouse.click(4, 400); await p.locator("#bocadillo").waitFor({ state: "hidden" }); };
 const pulsada = (p, sel) => p.locator(sel).getAttribute("aria-pressed");
 
 const dia = async () => {};
@@ -175,38 +177,40 @@ try {
   await lunes.locator('[data-id="L-MAN-G"]').click();
   await p.locator("#bocadillo.visible").waitFor();
   await p.getByRole("button", { name: "Dar a E" }).click();
-  await p.getByText("Asignada a E").waitFor();
-  assert.equal(gs.get("").asignacion["L-MAN-G"], "E");
-  await p.locator("#bocadillo").waitFor({ state: "hidden" });
+  await p.getByText("Añadida E").waitFor();
+  await cerrarB(p);
+  assert.equal((await hojaYa())["L-MAN-G"], "E");
   const libre = p.locator('#asig [data-id="L-TAR-C"]');
   assert.equal(await libre.locator(".mas").count(), 1, "casilla libre con «+»");
   await libre.click();
   await p.getByRole("button", { name: "Dar a B" }).click();
-  await p.getByText("Asignada a B").waitFor();
-  assert.equal(gs.get("").asignacion["L-TAR-C"], "B");
+  await p.getByText("Añadida B").waitFor();
+  await cerrarB(p);
+  assert.equal((await hojaYa())["L-TAR-C"], "B");
   ok("Balú decide el empate y asigna una casilla libre a «Sin instalación»");
 
   // 6b. Modo editar: Balú da una casilla vacía, la mueve y la deja libre
   await p.click('#asig [data-id="M-MAN-N"]');
   await p.getByRole("button", { name: "Dar a CSS" }).click();
-  await p.getByText("Asignada a CSS").waitFor();
-  assert.equal(gs.get("").asignacion["M-MAN-N"], "CSS");
+  await p.getByText("Añadida CSS").waitFor();
+  await cerrarB(p);
+  assert.equal((await hojaYa())["M-MAN-N"], "CSS");
   await p.click('#asig [data-id="M-MAN-N"]');
   await p.getByRole("button", { name: "Mover ficha" }).click();
   await p.locator('#asig [data-id="M-MAN-N"].moviendo').waitFor();
   await p.click('#asig [data-id="X-FIN-G"]');
   await p.getByText(/^Movida a/).waitFor();
-  let a = gs.get("").asignacion;
+  let a = await hojaYa();
   assert.deepEqual([a["M-MAN-N"], a["X-FIN-G"]], ["", "CSS"]);
   await p.click('#asig [data-id="L-MAN-C"]');
   assert.equal(await p.locator("#bocadillo .b-nota").textContent(), "Pedida por B");
   await p.getByRole("button", { name: "Dejar libre" }).click();
   await p.getByText("Uso libre").first().waitFor();
-  assert.equal(gs.get("").asignacion["L-MAN-C"], "");
+  assert.equal((await hojaYa())["L-MAN-C"], "");
   await p.click('#asig [data-id="L-MAN-C"]');
   await p.getByRole("button", { name: "Volver a lo automático" }).click();
   await p.locator('#asig [data-id="L-MAN-C"].gt').waitFor();
-  assert.equal(gs.get("").asignacion["L-MAN-C"], "B");
+  assert.equal((await hojaYa())["L-MAN-C"], "B");
   await p.click("#editar");
   assert.equal(await p.locator('#asig [data-id="M-MAN-G"]').isDisabled(), true, "fuera de edición, la casilla no se toca");
   ok("modo editar: dar casilla vacía, mover ficha, dejar libre y volver a lo automático");
@@ -218,9 +222,14 @@ try {
   assert.equal(await p.locator("#bandeja .ficha").count(), 8, "A, B, C, D, E, CSS, CAB y ART");
   const centro = async (sel) => { const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const arrastrar = async (de, a) => {
+    if (de.startsWith("#bandeja")) await p.evaluate((y) => document.querySelector(y).scrollIntoView({ block: "center" }), a);
+    else await p.evaluate(([x, y]) => { const r1 = document.querySelector(x).getBoundingClientRect(), r2 = document.querySelector(y).getBoundingClientRect(); scrollBy(0, (r1.top + r2.bottom) / 2 - innerHeight / 2 - 40); }, [de, a]);
     const [x0, y0] = await centro(de), [x1, y1] = await centro(a);
     await p.mouse.move(x0, y0); await p.mouse.down();
     await p.mouse.move(x0 + 10, y0 + 10, { steps: 3 }); await p.mouse.move(x1, y1, { steps: 8 });
+    await new Promise((r) => setTimeout(r, 120));
+    const [x2, y2] = await centro(a); // por si la página se desplazó al pasar por los bordes
+    await p.mouse.move(x2, y2, { steps: 2 });
     await p.mouse.up();
   };
   const hoja = () => gs.get("").asignacion;
@@ -245,6 +254,7 @@ try {
       await p.mouse.move(x0 + 10, vp.height - 8 - (k % 2)); await new Promise((r) => setTimeout(r, 50));
     }
     assert.ok(await p.evaluate(() => scrollY) > antes, "la página baja sola al arrastrar al borde");
+    await p.mouse.move(x0 + 10, vp.height / 2, { steps: 2 }); await new Promise((r) => setTimeout(r, 100));
     const [x1, y1] = await centro('#asig [data-id="J-TAR-N"]');
     await p.mouse.move(x1, y1, { steps: 4 }); await p.mouse.up();
   }
@@ -275,6 +285,27 @@ try {
   await p.locator('#asig [data-id="V-FIN-N"].gt').waitFor();
   await new Promise((r) => setTimeout(r, 300));
   assert.deepEqual([hoja()["V-MAN-G"], hoja()["V-FIN-N"]], ["", "A"], "arrastrar con el dedo");
+  // Varias unidades en la misma casilla y fila «Sin instalación» editable
+  await arrastrar('#bandeja [aria-label="Poner B"]', '#asig [data-id="V-FIN-N"]');
+  await p.locator('#asig [data-id="V-FIN-N"].varias').waitFor();
+  assert.equal((await hojaYa())["V-FIN-N"], "A,B", "soltar sobre una ocupada añade");
+  await p.click('#asig [data-id="V-FIN-N"]');
+  await p.getByRole("button", { name: "Dar a CAB" }).click();
+  await p.getByText("Añadida CAB").waitFor();
+  await p.locator("#bocadillo.visible").waitFor({ timeout: 2000 }); // el menú sigue abierto para marcar varias
+  await p.getByRole("button", { name: "Dar a A", exact: true }).click();
+  await p.getByText("Quitada A").waitFor();
+  await cerrarB(p);
+  assert.equal((await hojaYa())["V-FIN-N"], "B,CAB");
+  await p.evaluate(() => document.querySelector('#asig [data-id="V-SIN"]').scrollIntoView({ block: "center" }));
+  await arrastrar('#asig [data-id="V-FIN-N"] .mini.u-CAB', '#asig [data-id="V-SIN"]');
+  await p.locator('#asig [data-id="V-SIN"] .escudo').waitFor();
+  a = await hojaYa();
+  assert.deepEqual([a["V-FIN-N"], a["SIN-V"]], ["B", "CAB"], "sacar una de varias y meterla en «Sin instalación»");
+  await arrastrar('#asig [data-id="L-SIN"] .sin-cia', '#asig [data-id="L-FIN-G"]');
+  await p.locator('#asig [data-id="L-FIN-G"].gt').waitFor();
+  a = await hojaYa();
+  assert.equal(a["SIN-L"], "", "sacar de «Sin instalación»");
   await p.screenshot({ path: "/tmp/web-editar.png", fullPage: true });
   await p.click("#editar");
   assert.ok(await p.locator("#bandeja").isHidden());

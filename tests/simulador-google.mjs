@@ -47,7 +47,7 @@ export function crearServidor(ruta, extra = {}) {
     SpreadsheetApp: {
       getActive: () => libro,
       BorderStyle: { SOLID: 1, SOLID_THICK: 2 },
-      newDataValidation: () => ({ requireValueInList() { return this; }, build() { return {}; } }),
+      newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }),
     },
     ContentService: {
       MimeType: { JSON: "json" },

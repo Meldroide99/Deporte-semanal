@@ -233,6 +233,15 @@
         else b.classList.add("vacia");
       }
       else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) b.append(bandera(x)); if (!dec[c.id]) b.append(el("span", "rot", "…")); }
+      else if (r.indexOf(",") > 0) {
+        b.classList.add("varias");
+        for (const u of unidades(r)) {
+          const m = el("span", "mini u-" + u);
+          m.append(etiquetaUnidad(claveUnidad(u)));
+          if (ed) m.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); empezarArrastre(ev, u, c.id, m); });
+          b.append(m);
+        }
+      }
       else if (r === "CAB" || r === "ART") { b.classList.add("fija", r); b.append(etiquetaUnidad(r)); }
       else { b.classList.add("gt"); b.append(conCiclo(r)); if ("GT-" + r === mia) b.classList.add("mia"); }
       b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
@@ -246,18 +255,38 @@
         const x = el("span", "quitar", "×");
         x.setAttribute("role", "button");
         x.setAttribute("aria-label", "Quitar " + r);
-        x.onclick = (ev) => { ev.stopPropagation(); if (sinClic) return; cambiar([{ casilla: c.id, ganador: "Libre" }], "Quitada " + r); };
+        x.onclick = (ev) => { ev.stopPropagation(); if (sinClic) return; cambiar([{ casilla: c.id, ganador: "Libre" }], "Quitada " + unidades(r).join(" y ")); };
         b.append(x);
-        b.addEventListener("pointerdown", (ev) => empezarArrastre(ev, r, c.id, b));
+        b.addEventListener("pointerdown", (ev) => empezarArrastre(ev, unidades(r)[0], c.id, b));
       } else b.append(el("i", "mas", "+"));
       if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
       b.onclick = () => { if (!sinClic) pulsarCasilla(b, c.id, cand || [], r); };
     };
     const pie = (d) => {
-      const lista = (a["SIN-" + d] || "").split(",").filter(Boolean);
-      const e = el("div", "celda sin-res");
-      for (const c of lista) { const s = el("span", "sin-cia"); s.append(bandera(c), el("span", "nom", c)); const cc = ciclo(c); if (cc) s.append(el("small", "ciclo", cc)); e.append(s); }
+      const id = d + "-SIN";
+      const lista = unidades(a["SIN-" + d] || "");
+      const ed = est.editar && vista.actual;
+      const e = el("button", "celda sin-res");
+      e.type = "button"; e.dataset.id = id; e.disabled = !ed;
+      for (const c of lista) {
+        const s = el("span", "sin-cia");
+        s.append(etiquetaUnidad(claveUnidad(c)));
+        const cc = ciclo(c); if (cc) s.append(el("small", "ciclo", cc));
+        if (ed) s.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); empezarArrastre(ev, c, id, s); });
+        e.append(s);
+      }
       e.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación " + (lista.join(", ") || "nadie"));
+      if (ed) {
+        e.classList.add("decidible");
+        if (lista.length) {
+          const x = el("span", "quitar", "×");
+          x.setAttribute("role", "button");
+          x.setAttribute("aria-label", "Quitar todas de sin instalación");
+          x.onclick = (ev) => { ev.stopPropagation(); if (sinClic) return; cambiar([{ casilla: id, ganador: "Libre" }], "Sin instalación vacía"); };
+          e.append(x);
+        } else e.append(el("i", "mas", "+"));
+        e.onclick = () => { if (!sinClic) pulsarCasilla(e, id, [], lista.join(",")); };
+      }
       return e;
     };
     const editable = !!vista.actual && !PRUEBA;
@@ -279,12 +308,12 @@
   function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); clearTimeout(ocultar); ocultar = setTimeout(() => { b.hidden = true; }, 250); }
   /** Pulsar una casilla del resultado: si hay una ficha en movimiento, la deja aquí; si no, abre el bocadillo. */
   function pulsarCasilla(celda, casilla, candidatos, actual) {
-    if (est.pincel) { if (actual !== est.pincel) cambiar([{ casilla, ganador: est.pincel }], est.pincel + " en " + nombreCasilla(casilla)); return; }
+    if (est.pincel) { const u = est.pincel, us = unidades(actual); cambiar([{ casilla, ganador: juntar(alternar1(us, u)) }], u + (us.includes(u) ? " quitada de " : " en ") + nombreCasilla(casilla)); return; }
     const m = est.moviendo;
     if (m) {
       est.moviendo = null;
       if (m.casilla === casilla) { pintarAsignacion(); return; }
-      cambiar([{ casilla: m.casilla, ganador: "Libre" }, { casilla, ganador: m.ganador }], "Movida a " + nombreCasilla(casilla));
+      cambiar(trasladar(m.ganador, m.casilla, casilla), "Movida a " + nombreCasilla(casilla));
       return;
     }
     abrirBocadillo(celda, casilla, candidatos, actual);
@@ -292,6 +321,7 @@
 
   function nombreCasilla(casilla) {
     const [d, v, ins] = casilla.split("-");
+    if (v === "SIN") return R.DIAS_LARGO[d] + " · Sin instalación";
     return R.DIAS_LARGO[d] + " · " + R.VENTANAS.find((x) => x.id === v).nombre + " · " + R.INST_LARGO[ins];
   }
 
@@ -302,9 +332,15 @@
     const pedida = (est.pedidas && est.pedidas[casilla]) || "";
     if (pedida || candidatos.length) nodos.push(el("div", "b-nota", pedida ? "Pedida por " + pedida : "Sin instalación: " + candidatos.join(", ")));
     const fila = el("div", "b-opciones");
-    const ocupada = actual && actual !== "EMPATE" ? actual : "";
+    const us = unidades(actual);
+    const ocupada = us.length === 1 ? us[0] : "";
     for (const cia of R.UNIDADES_EDITAR) {
-      const o = chip("", ocupada === cia, () => cambiar([{ casilla, ganador: cia }], "Asignada a " + cia));
+      // Cada unidad se marca o desmarca: puede haber varias en la misma casilla
+      const o = chip("", us.includes(cia), () => {
+        cambiar([{ casilla, ganador: juntar(alternar1(us, cia)) }], (us.includes(cia) ? "Quitada " : "Añadida ") + cia);
+        const nueva = document.querySelector('#asig [data-id="' + casilla + '"]');
+        if (nueva) abrirBocadillo(nueva, casilla, candidatos, valorCasilla(est.asignacion, R.leerId(casilla)));
+      });
       o.classList.add("cia");
       if (candidatos.includes(cia) || pedida.split(/,\s*/).includes(cia)) o.classList.add("pidio");
       o.setAttribute("aria-label", "Dar a " + cia);
@@ -313,7 +349,7 @@
     }
     nodos.push(fila);
     const acc = el("div", "b-acciones");
-    const libre = chip("Uso libre", false, () => cambiar([{ casilla, ganador: "Libre" }], "Uso libre"));
+    const libre = chip(us.length > 1 ? "Quitar todas" : "Uso libre", false, () => cambiar([{ casilla, ganador: "Libre" }], "Uso libre"));
     libre.setAttribute("aria-label", "Dejar libre");
     acc.append(libre);
     if (ocupada) {
@@ -344,6 +380,7 @@
   }
   document.addEventListener("click", (ev) => {
     const b = $("bocadillo");
+    if (!ev.target.isConnected) return; // el bocadillo se redibujó con el clic (marcar varias unidades)
     if (!b.hidden && !b.contains(ev.target) && !ev.target.closest(".decidible")) cerrarBocadillo();
   });
   function entrarEdicion() { est.editar = true; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); }
@@ -376,7 +413,22 @@
   /* ---------- Edición directa: arrastrar, quitar (×), añadir desde la bandeja ---------- */
   const claveUnidad = (u) => (u === "CAB" || u === "ART" ? u : "GT-" + u);
   /** Valor que se ve en una casilla: lo que dice la asignación o, si no figura, la fija de siempre. */
-  function valorCasilla(a, c) { return a && c.id in a ? a[c.id] || "" : c.fija || ""; }
+  const unidades = (v) => (v && v !== "EMPATE" ? v.split(",").filter(Boolean) : []);
+  const juntar = (us) => (us.length ? us.join(",") : "Libre");
+  const alternar1 = (us, u) => (us.includes(u) ? us.filter((x) => x !== u) : us.concat(u));
+  /** Lleva una unidad de una casilla a otra. En el destino se añade a las que ya hay. origen "" = desde la bandeja. */
+  function trasladar(unidad, origen, destino) {
+    const a = est.asignacion || {};
+    const val = (id) => valorCasilla(a, R.leerId(id));
+    const d = unidades(val(destino));
+    const cambios = [{ casilla: destino, ganador: juntar(d.includes(unidad) ? d : d.concat(unidad)) }];
+    if (origen) cambios.unshift({ casilla: origen, ganador: juntar(unidades(val(origen)).filter((x) => x !== unidad)) });
+    return cambios;
+  }
+  /** Clave de una casilla dentro de la asignación: "L-SIN" se guarda como "SIN-L". */
+  const claveA = (id) => (/-SIN$/.test(id) ? "SIN-" + id.split("-")[0] : id);
+  function valorCasilla(a, c) {
+    if (c && c.sin) return (a && a["SIN-" + c.dia]) || ""; return a && c.id in a ? a[c.id] || "" : c.fija || ""; }
 
   function pintarBandeja(ver) {
     const b = $("bandeja");
@@ -408,8 +460,9 @@
     };
     // Cerca del borde de la pantalla, la página se desplaza sola
     const desplazar = () => {
-      const m = 56, arriba = Math.max(0, $("bandeja").getBoundingClientRect().bottom) + m;
-      const v = py < arriba ? -Math.min(m, arriba - py) / 3 : py > innerHeight - m ? (py - innerHeight + m) / 3 : 0;
+      // Franja de arriba: justo bajo la bandeja (sobre la bandeja no se desplaza). Franja de abajo: el borde inferior.
+      const m = 56, borde = Math.max(0, $("bandeja").getBoundingClientRect().bottom), arriba = borde + m;
+      const v = py > borde && py < arriba ? -(arriba - py) / 3 : py > innerHeight - m ? (py - innerHeight + m) / 3 : 0;
       if (v) { scrollBy(0, v); buscar(); }
       bucle = requestAnimationFrame(desplazar);
     };
@@ -446,8 +499,7 @@
       const hubo = !!fantasma;
       fin();
       if (!hubo || !destino || destino === origen) return;
-      const cambios = origen ? [{ casilla: origen, ganador: "Libre" }, { casilla: destino, ganador: unidad }] : [{ casilla: destino, ganador: unidad }];
-      cambiar(cambios, unidad + (origen ? " movida a " : " en ") + nombreCasilla(destino));
+      cambiar(trasladar(unidad, origen, destino), unidad + (origen ? " movida a " : " en ") + nombreCasilla(destino));
     };
     addEventListener("pointermove", mover, { passive: false });
     addEventListener("pointerup", soltar);
@@ -462,13 +514,13 @@
     const a = est.asignacion || {};
     const previo = {};
     const inversos = cambios.map((x) => {
-      const c = R.leerId(x.casilla);
-      const v = valorCasilla(a, c);
-      previo[x.casilla] = x.casilla in a ? a[x.casilla] : undefined;
+      const v = valorCasilla(a, R.leerId(x.casilla));
+      const k = claveA(x.casilla);
+      previo[k] = k in a ? a[k] : undefined;
       return { casilla: x.casilla, ganador: v === "" ? "Libre" : v === "EMPATE" ? "" : v };
     });
     // Al momento: lo que se ve (lo automático lo devuelve la Hoja)
-    for (const x of cambios) if (x.ganador !== "") a[x.casilla] = x.ganador === "Libre" ? "" : x.ganador;
+    for (const x of cambios) if (x.ganador !== "") a[claveA(x.casilla)] = x.ganador === "Libre" ? "" : x.ganador;
     est.asignacion = a; est.moviendo = null;
     cerrarBocadillo(); pintarAsignacion();
     avisar(mensaje, sinDeshacer ? null : () => cambiar(inversos, "Deshecho", true));

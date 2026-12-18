@@ -118,6 +118,7 @@
   function conteo(peticiones, resultado, decisiones) {
     decisiones = decisiones || {};
     const final = (id) => decisiones[id] || (resultado.casillas[id] && resultado.casillas[id].ganador) || "";
+    const tiene = (v, clave) => String(v || "").split(",").indexOf(clave) >= 0; // Balú puede poner varias unidades
     return peticiones.map((p) => {
       const fila = { clave: p.clave, ciclo: p.ciclo || "", pedidas: 0, obtenidas: 0, empates: 0, sin: [], detalle: [] };
       for (const id of p.ventanas) {
@@ -126,13 +127,13 @@
         if (c.sin) { fila.sin.push(c.dia); continue; }
         fila.pedidas++;
         const r = resultado.casillas[id];
-        if (final(id) === p.clave) { fila.obtenidas++; fila.detalle.push(id + " ✓"); }
+        if (tiene(final(id), p.clave)) { fila.obtenidas++; fila.detalle.push(id + " ✓"); }
         else if (r && r.estado === "EMPATE" && !decisiones[id]) { fila.empates++; fila.detalle.push(id + " ?"); }
         else fila.detalle.push(id + " ✗");
       }
       // Casillas que Balú dio a esta compañía sin que las pidiera (libres o movidas).
       for (const [id, g] of Object.entries(decisiones)) {
-        if (g === p.clave && p.ventanas.indexOf(id) < 0) { fila.obtenidas++; fila.detalle.push(id + " ✓ (Balú)"); }
+        if (tiene(g, p.clave) && p.ventanas.indexOf(id) < 0 && !/-SIN$/.test(id)) { fila.obtenidas++; fila.detalle.push(id + " ✓ (Balú)"); }
       }
       return fila;
     });
