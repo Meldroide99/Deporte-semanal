@@ -182,28 +182,43 @@
   }
 
   /* --- Resultado --- */
+  const ruta = () => { const r = location.hash.replace(/^#\/?/, ""); return ["peticion", "semana", "historico"].includes(r) ? r : "inicio"; };
+
   function pintarSelector() {
     const sel = $("sel-semana");
-    const lista = [];
-    if (est.asignacion) lista.push(est.semana);
-    for (const s of est.semanas) if (!lista.includes(s)) lista.push(s);
-    sel.hidden = lista.length < 2;
-    const actual = est.vista ? est.vista.semana : est.asignacion ? est.semana : lista[0] || "";
+    const lista = est.semanas.slice();
+    sel.hidden = ruta() !== "historico" || lista.length < 1;
+    const actual = est.vista ? est.vista.semana : lista[0] || "";
     sel.replaceChildren(...lista.map((s) => { const o = document.createElement("option"); o.value = s; o.textContent = "Semana " + s; o.selected = s === actual; return o; }));
-    return lista.length > 0;
   }
 
   function pintarAsignacion() {
-    const hay = pintarSelector();
-    const vista = est.vista || (est.asignacion ? { semana: est.semana, asignacion: est.asignacion } : null);
-    $("bloque-asig").hidden = !hay;
-    if (!hay) return;
-    if (!vista) { verSemana(est.semanas[0]); return; }
+    const r = ruta();
+    $("bloque-asig").hidden = r !== "semana" && r !== "historico";
+    if ($("bloque-asig").hidden) return;
+    pintarSelector();
+    let vista = null, vacio = "";
+    if (r === "semana") {
+      $("t-asig").textContent = est.semana ? "Semana " + est.semana : "Semana actual";
+      if (est.asignacion) vista = { semana: est.semana, asignacion: est.asignacion, actual: true };
+      else vacio = !est.cargado ? "" : est.abierto ? "El plazo de peticiones sigue abierto. La asignación sale al cerrarlo." : "Aún no hay asignación de esta semana.";
+    } else {
+      $("t-asig").textContent = "Histórico";
+      if (!est.semanas.length) vacio = est.cargado ? "Aún no hay semanas archivadas." : "";
+      else if (!est.vista) { verSemana(est.semanas[0]); return; }
+      else vista = est.vista;
+    }
+    $("vacio-asig").hidden = !vacio;
+    $("vacio-asig").textContent = vacio;
+    $("asig").hidden = !vista;
+    $("editar").hidden = true;
+    document.querySelector("#bloque-asig .leyenda").hidden = !vista;
+    $("bloque-asig").querySelector(".imprimir:not(#editar)").hidden = !vista;
+    if (!vista) return;
     const a = vista.asignacion || {};
-    $("t-asig").textContent = $("sel-semana").hidden ? "Asignación · semana " + vista.semana : "Asignación";
     const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
     const fechas = R.fechasSemana(vista.semana);
-    const dec = !est.vista && est.decidibles ? est.decidibles : {};
+    const dec = vista.actual && est.decidibles ? est.decidibles : {};
     const ciclo = (cia) => a["CICLO-" + cia] ? R.CICLOS_LARGO[a["CICLO-" + cia]] || a["CICLO-" + cia] : "";
     const conCiclo = (cia) => { const f = etiquetaUnidad("GT-" + cia); const c = ciclo(cia); if (c) f.append(el("small", "ciclo", c)); return f; };
     const pinta = (b, c) => {
@@ -215,7 +230,7 @@
       b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
       const cand = dec[c.id];
       if (cand && r === "") b.append(el("i", "mas", "+"));
-      if (cand || (est.editar && !est.vista)) {
+      if (cand || (est.editar && vista.actual)) {
         b.disabled = false;
         b.classList.add("decidible");
         if (est.moviendo && est.moviendo.casilla === c.id) b.classList.add("moviendo");
@@ -229,7 +244,7 @@
       e.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación " + (lista.join(", ") || "nadie"));
       return e;
     };
-    const editable = !est.vista && !!est.asignacion && !PRUEBA;
+    const editable = !!vista.actual && !PRUEBA;
     $("editar").hidden = !editable;
     if (!editable) { est.editar = false; est.moviendo = null; }
     $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
@@ -337,7 +352,6 @@
 
   async function verSemana(semana) {
     if (!semana || (est.vista && est.vista.semana === semana)) return;
-    if (semana === est.semana && est.asignacion) { est.vista = null; pintarAsignacion(); return; }
     try {
       const r = await consultar("", semana);
       est.semanas = r.semanas || est.semanas;
@@ -351,7 +365,7 @@
 
   function pintarBarra() {
     const barra = $("barra");
-    barra.hidden = !est.unidad || !est.abierto;
+    barra.hidden = !est.unidad || !est.abierto || ruta() !== "peticion";
     if (barra.hidden) return;
     const g = est.guardada;
     const cambios = !g || !igual(g.ventanas, est.sel) || (est.unidad === "GT" && g.ciclo !== est.ciclo);
@@ -378,16 +392,26 @@
     p.textContent = PRUEBA ? "Modo prueba" : est.abierto ? "Plazo abierto" : "Plazo cerrado";
     p.className = "pildora " + (PRUEBA ? "prueba" : est.abierto ? "abierto" : "cerrado");
     const f = R.fechasSemana(est.semana);
-    $("mes").hidden = !f;
+    $("mes").hidden = !f || ruta() === "historico";
     if (f) $("mes").textContent = f.mes;
+    $("inicio-semana").textContent = est.semana ? "Semana " + est.semana + (f ? " · " + f.mes : "") : "";
+    $("inicio-plazo").textContent = PRUEBA ? "Modo prueba" : est.abierto ? "Plazo abierto" : "Plazo cerrado";
+    $("inicio-plazo").className = PRUEBA ? "prueba" : est.abierto ? "abierto" : "cerrado";
   }
 
   function pintar() {
-    pintarEstado(); pintarUnidad(); pintarAsignacion();
-    $("bloque-ventanas").hidden = !est.unidad;
-    if (est.unidad) pintarPeticion();
+    const r = ruta();
+    document.body.dataset.ruta = r;
+    $("inicio").hidden = r !== "inicio";
+    $("cabecera").hidden = $("contenido").hidden = r === "inicio";
+    $("t-pagina").textContent = { inicio: "Deporte semanal", peticion: "Petición semanal", semana: "Semana actual", historico: "Histórico" }[r];
+    pintarEstado(); pintarAsignacion();
+    $("bloque-unidad").hidden = r !== "peticion";
+    $("bloque-ventanas").hidden = r !== "peticion" || !est.unidad;
+    if (r === "peticion") { pintarUnidad(); if (est.unidad) pintarPeticion(); }
     pintarBarra();
   }
+  window.addEventListener("hashchange", () => { est.editar = false; est.moviendo = null; cerrarBocadillo(); pintar(); scrollTo(0, 0); });
 
   /* ---------- Acciones ---------- */
   function recordar() {

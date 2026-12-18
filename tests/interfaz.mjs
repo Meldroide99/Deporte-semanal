@@ -26,7 +26,7 @@ const navegador = await chromium.launch();
 const errores = [];
 const ok = (t) => console.log("ok -", t);
 
-async function pagina() {
+async function pagina(ruta = "") {
   const ctx = await navegador.newContext({ ...devices["iPhone 13"] });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errores.push(e.message));
@@ -37,7 +37,7 @@ async function pagina() {
     const cuerpo = q.method() === "POST" ? gs.post(q.postData()) : gs.getQuery(Object.fromEntries(new URL(q.url()).searchParams));
     await r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(cuerpo) });
   });
-  await p.goto(BASE);
+  await p.goto(BASE + (ruta ? "#" + ruta : ""));
   return p;
 }
 const pulsada = (p, sel) => p.locator(sel).getAttribute("aria-pressed");
@@ -49,7 +49,15 @@ const cuenta = (p, d) => p.locator("#rejilla .dia").nth("LMXJVS".indexOf(d)).loc
 try {
   // 1. Compañía B pide con ciclo, en la rejilla de la semana
   let p = await pagina();
-  await p.getByText("Plazo abierto").waitFor();
+  await p.locator("#inicio-plazo", { hasText: "Plazo abierto" }).waitFor();
+  assert.deepEqual(await p.$$eval(".opcion .op-txt", (l) => l.map((x) => x.textContent)), ["Petición semanal", "Semana actual", "Histórico"]);
+  assert.ok(await p.locator("#cabecera").isHidden(), "la portada es solo fondo y opciones");
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector(".inicio-titulo")).fontFamily.split(",")[0]), '"Cormorant Garamond"');
+  assert.ok(await p.evaluate(() => document.fonts.check('300 40px "Cormorant Garamond"') && document.fonts.check('16px "Manrope"')), "fuentes cargadas");
+  await p.screenshot({ path: "/tmp/web-portada.png" });
+  ok("portada: fondo, título en Cormorant y tres opciones grandes");
+  await p.getByRole("link", { name: /Petición semanal/ }).click();
+  await p.locator("#plazo", { hasText: "Plazo abierto" }).waitFor();
   const banderas = await p.$$eval("#cias img", (l) => l.map((i) => i.complete && i.naturalWidth > 0));
   assert.deepEqual(banderas, [true, true, true, true], "4 banderas: B, C, E y CSS");
   assert.equal(await p.getByRole("button", { name: "Compañía A", exact: true }).count(), 0, "A no pide");
@@ -126,9 +134,10 @@ try {
   // 5. Plazo cerrado: solo lectura y asignación con ciclo
   gs.control("16-22 dic", false, "tigre");
   gs.editar("Control", 2, 2, false);
-  p = await pagina();
-  await p.getByText("Plazo cerrado").waitFor();
+  p = await pagina("semana");
+  await p.locator("#plazo", { hasText: "Plazo cerrado" }).waitFor();
   await p.locator("#bloque-asig").waitFor();
+  assert.ok(await p.locator("#bloque-unidad").isHidden(), "semana actual: solo la asignación");
   assert.ok(await p.locator("#barra").isHidden());
   const lunes = p.locator("#asig");
   assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "toda la semana a la vez");
@@ -200,7 +209,10 @@ try {
   gs.control("23-29 dic", true, "tigre");
   gs.post({ accion: "guardar", unidad: "GT", cia: "C", ciclo: "LFX", ventanas: ["X-MAN-G"] });
   gs.editar("Control", 2, 2, false);
-  p = await pagina();
+  p = await pagina("semana");
+  await p.locator('#asig [data-id="X-MAN-G"].gt').waitFor();
+  await p.locator(".volver").click();
+  await p.getByRole("link", { name: /Histórico/ }).click();
   await p.locator("#sel-semana").waitFor();
   assert.equal(await p.locator("#sel-semana option").count(), 2);
   await p.selectOption("#sel-semana", "16-22 dic");
@@ -212,8 +224,8 @@ try {
   const pc = await ctxClaro.newPage();
   pc.on("pageerror", (e) => errores.push(e.message));
   await pc.route("**/config.js*", (r) => r.fulfill({ contentType: "text/javascript", body: 'window.API_URL="";' }));
-  await pc.goto(BASE);
-  await pc.getByText("Modo prueba").waitFor();
+  await pc.goto(BASE + "#peticion");
+  await pc.locator("#plazo", { hasText: "Modo prueba" }).waitFor();
   await pc.getByRole("button", { name: "Compañía CSS", exact: true }).click();
   await pc.getByRole("button", { name: "LFX" }).click();
   await pc.click('#rejilla [data-id="J-MAN-N"]');
