@@ -197,6 +197,12 @@
           else if (r === "EMPATE") { e.classList.add("empate"); e.textContent = "…"; }
           else { e.classList.add(ganador.indexOf("GT-") === 0 ? "gt" : ganador); e.appendChild(etiquetaUnidad(ganador)); if (ganador === mia) e.classList.add("mia"); }
           e.setAttribute("aria-label", etiqueta(insts + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r)));
+          const emp = !est.vista && est.empates && est.empates[c.id];
+          if (emp) {
+            e.classList.add("decidible"); e.tabIndex = 0; e.setAttribute("role", "button");
+            e.dataset.casilla = c.id;
+            e.onclick = () => abrirBocadillo(e, c.id, emp, r);
+          }
         };
         if (c.tipo === "MAN") { celdaGanador(top, 3, "G, C y N"); return; }
         R.INST.forEach((ins, i) => {
@@ -207,6 +213,66 @@
       });
     });
     g.replaceChildren(...nodos);
+  }
+
+  /* ---------- Bocadillo de empate (solo Balú, con su clave) ---------- */
+  const CLAVE_BALU = "deporte-clave-balu";
+  function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); setTimeout(() => { b.hidden = true; }, 250); }
+  function abrirBocadillo(celda, casilla, candidatos, actual) {
+    const b = $("bocadillo");
+    const [d, v] = casilla.split("-");
+    const nodos = [];
+    const t = document.createElement("div"); t.className = "b-titulo";
+    t.textContent = R.DIAS_LARGO[d] + " · " + R.VENTANAS.find((x) => x.id === v).nombre;
+    nodos.push(t);
+    const fila = document.createElement("div"); fila.className = "b-opciones";
+    for (const cand of candidatos) {
+      const clave = cand === "CAB" || cand === "ART" ? cand : "GT-" + cand;
+      const o = chip("", actual === cand, () => decidir(casilla, actual === cand ? "" : cand));
+      o.classList.add("cia");
+      o.setAttribute("aria-label", "Dar a " + cand);
+      o.appendChild(etiquetaUnidad(clave));
+      fila.appendChild(o);
+    }
+    nodos.push(fila);
+    if (!localStorage.getItem(CLAVE_BALU)) {
+      const i = document.createElement("input");
+      i.type = "password"; i.id = "clave-balu"; i.placeholder = "Clave de Balú"; i.autocomplete = "current-password";
+      i.className = "b-clave";
+      nodos.push(i);
+    }
+    b.replaceChildren(...nodos);
+    b.hidden = false;
+    const r = celda.getBoundingClientRect();
+    const ancho = Math.min(260, innerWidth - 16);
+    b.style.width = ancho + "px";
+    b.style.left = Math.max(8, Math.min(innerWidth - ancho - 8, r.left + r.width / 2 - ancho / 2)) + "px";
+    const arriba = r.top > 170;
+    b.style.top = (scrollY + (arriba ? r.top - 8 : r.bottom + 8)) + "px";
+    b.classList.toggle("arriba", arriba);
+    requestAnimationFrame(() => b.classList.add("visible"));
+  }
+  document.addEventListener("click", (ev) => {
+    const b = $("bocadillo");
+    if (!b.hidden && !b.contains(ev.target) && !ev.target.closest(".decidible")) cerrarBocadillo();
+  });
+
+  async function decidir(casilla, ganador) {
+    const campo = $("clave-balu");
+    if (campo && campo.value.trim()) localStorage.setItem(CLAVE_BALU, campo.value.trim());
+    const claveBalu = localStorage.getItem(CLAVE_BALU) || "";
+    if (!claveBalu) { if (campo) campo.focus(); avisar("Falta la clave"); return; }
+    try {
+      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, casilla, ganador }) }).then((x) => x.json());
+      if (!r.ok) {
+        if (r.error === "Clave incorrecta") localStorage.removeItem(CLAVE_BALU);
+        avisar(r.error || "No guardado");
+        return;
+      }
+      est.asignacion = r.asignacion; est.empates = r.empates || est.empates; est.semanas = r.semanas || est.semanas;
+      cerrarBocadillo(); pintarAsignacion();
+      avisar(ganador ? "Asignada a " + ganador : "Empate de nuevo");
+    } catch (e) { avisar("Sin conexión"); }
   }
 
   async function verSemana(semana) {
@@ -267,6 +333,7 @@
     est.guardada = r.peticion || null;
     est.asignacion = r.asignacion || null;
     est.semanas = r.semanas || [];
+    est.empates = r.empates || null;
     est.sel = est.guardada ? est.guardada.ventanas.slice() : [];
     if (est.guardada && est.guardada.ciclo) est.ciclo = est.guardada.ciclo;
   }

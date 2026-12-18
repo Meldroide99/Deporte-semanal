@@ -61,7 +61,7 @@ export function crearServidor(ruta) {
   ctx.preparar();
   return {
     hojas,
-    control(semana, abierto) { hojas.Control.getRange("B1").setValue(semana); hojas.Control.getRange("B2").setValue(abierto); },
+    control(semana, abierto, clave) { hojas.Control.getRange("B1").setValue(semana); hojas.Control.getRange("B2").setValue(abierto); if (clave != null) hojas.Control.getRange("B3").setValue(clave); },
     get(clave, semana) { const q = {}; if (clave) q.clave = clave; if (semana) q.semana = semana; return JSON.parse(ctx.doGet({ parameter: q }).texto); },
     getQuery(q) { return JSON.parse(ctx.doGet({ parameter: q }).texto); },
     post(datos) { return JSON.parse(ctx.doPost({ postData: { contents: typeof datos === "string" ? datos : JSON.stringify(datos) } }).texto); },

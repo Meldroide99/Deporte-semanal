@@ -185,6 +185,7 @@ function preparar() {
   const libro = SpreadsheetApp.getActive();
   let c = libro.getSheetByName(HOJA_CONTROL) || libro.insertSheet(HOJA_CONTROL);
   c.getRange("A1:B2").setValues([["Semana", ""], ["Plazo abierto", false]]);
+  c.getRange("A3").setValue("Clave de Balú").setFontWeight("bold");
   c.getRange("B2").insertCheckboxes();
   c.getRange("A1:A2").setFontWeight("bold");
   c.setColumnWidth(1, 140); c.setColumnWidth(2, 220);
@@ -199,7 +200,8 @@ function leerControl_() {
   const c = SpreadsheetApp.getActive().getSheetByName(HOJA_CONTROL);
   const semana = String(c.getRange("B1").getDisplayValue() || "").trim();
   const abierto = c.getRange("B2").getValue() === true;
-  return { semana, abierto };
+  const claveBalu = String(c.getRange("B3").getDisplayValue() || "").trim();
+  return { semana, abierto, claveBalu };
 }
 
 function respuesta_(obj) {
@@ -236,8 +238,9 @@ function doGet(e) {
   }
   const asignacion = !ctl.abierto && ctl.semana ? leerAsignacion_(ctl.semana) : null;
   const ver = (e && e.parameter && e.parameter.semana) || "";
+  const empates = asignacion ? leerEmpates_(ctl.semana) : null;
   const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion, semanas: semanasArchivadas_(), historico });
+  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, peticion, asignacion, semanas: semanasArchivadas_(), historico, empates });
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -249,6 +252,7 @@ function doPost(e) {
     try { p = JSON.parse(e.postData.contents); } catch (x) { return respuesta_({ ok: false, error: "Datos ilegibles" }); }
     const ctl = leerControl_();
     if (!ctl.semana) return respuesta_({ ok: false, error: "Semana sin fijar" });
+    if (p.accion === "decidir") return respuesta_(decidir_(p, ctl));
     if (!ctl.abierto) return respuesta_({ ok: false, error: "Plazo cerrado" });
     if (p.unidad !== "GT") { p.cia = ""; p.ciclo = ""; }
     const errores = REGLAS.validar(p);
@@ -501,4 +505,34 @@ function leerArchivo_(semana) {
     if (String(f[0]) === semana) { res[String(f[1])] = String(f[2]); hay = true; }
   }
   return hay ? res : null;
+}
+
+/* ---------- Empates: Balú decide desde la web ---------- */
+/** {casilla: ["A", "D"]} de los empates de la semana (con o sin decisión). */
+function leerEmpates_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
+  if (!h || String(h.getRange("B1").getValue()) !== semana || h.getLastRow() < 4) return {};
+  const res = {};
+  for (const f of h.getRange(4, 1, h.getLastRow() - 3, CAB_ASIGNACION.length).getValues()) {
+    const r = String(f[5]);
+    if (r.indexOf("EMPATE: ") === 0) res[String(f[0])] = r.slice(8).split(" / ");
+  }
+  return res;
+}
+
+/** {accion:"decidir", claveBalu, casilla, ganador} → escribe «Decisión de Balú» y actualiza todo. */
+function decidir_(p, ctl) {
+  if (!ctl.claveBalu || String(p.claveBalu || "") !== ctl.claveBalu) return { ok: false, error: "Clave incorrecta" };
+  if (ctl.abierto) return { ok: false, error: "Plazo abierto" };
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
+  const emp = leerEmpates_(ctl.semana);
+  const cand = emp[p.casilla];
+  if (!cand) return { ok: false, error: "No hay empate en esa casilla" };
+  if (p.ganador !== "" && cand.indexOf(p.ganador) < 0) return { ok: false, error: "Unidad no empatada" };
+  const datos = h.getRange(4, 1, h.getLastRow() - 3, 1).getValues();
+  const fila = datos.findIndex((f) => String(f[0]) === p.casilla) + 4;
+  h.getRange(fila, COL_DECISION).setValue(p.ganador);
+  h.getRange(fila, 1, 1, CAB_ASIGNACION.length).setBackground(p.ganador ? "#e3f1e6" : "#fff2b3");
+  escribirConteo_(); escribirRejilla_(); archivar_();
+  return { ok: true, semana: ctl.semana, abierto: false, asignacion: leerAsignacion_(ctl.semana), empates: emp, semanas: semanasArchivadas_() };
 }

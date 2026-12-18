@@ -139,6 +139,31 @@ try {
   ok("histórico: semana anterior visible y selector entre semanas");
   await p.screenshot({ path: "/tmp/web-cerrada.png" });
 
+  // 6c. Empate: Balú decide desde el bocadillo con su clave
+  gs.control("30 dic", true, "tigre");
+  gs.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  gs.post({ accion: "guardar", unidad: "GT", cia: "D", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  gs.editar("Control", 2, 2, false);
+  await p.reload();
+  const amarilla = p.locator('#asig .r.empate.decidible');
+  await amarilla.waitFor();
+  await amarilla.click();
+  await p.locator("#bocadillo.visible").waitFor();
+  await p.getByRole("button", { name: "Dar a D" }).click();
+  await p.getByText("Falta la clave").waitFor();
+  await p.fill("#clave-balu", "gato");
+  await p.getByRole("button", { name: "Dar a D" }).click();
+  await p.getByText("Clave incorrecta").waitFor();
+  assert.equal(gs.get("").asignacion["L-MAN"], "EMPATE");
+  await amarilla.click();
+  await p.fill("#clave-balu", "tigre");
+  await p.getByRole("button", { name: "Dar a D" }).click();
+  await p.getByText("Asignada a D").waitFor();
+  assert.equal(gs.get("").asignacion["L-MAN"], "D");
+  assert.ok(await p.locator('#asig [aria-label^="Lunes, mañana"] img').count(), "bandera de D tras decidir");
+  await p.locator("#bocadillo").waitFor({ state: "hidden" });
+  ok("empate: bocadillo, clave incorrecta rechazada, Balú decide y se ve al instante");
+
   // 7. Tema claro
   const ctxClaro = await navegador.newContext({ ...devices["iPhone 13"], colorScheme: "light" });
   const pc = await ctxClaro.newPage();

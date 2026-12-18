@@ -28,6 +28,12 @@ Cuando Claude cambie `apps-script/Codigo.gs`:
 2. **Implementar → Gestionar implementaciones → lápiz (Editar) → Versión: Nueva versión → Implementar.**
    Así la dirección `/exec` no cambia.
 
+## Clave de Balú
+
+En **Control**, celda **B3**, escribe una clave solo tuya.
+En la web, al tocar una casilla amarilla (empate), sale un bocadillo con las unidades empatadas.
+La primera vez pide la clave; el móvil la recuerda. Sin clave en B3, nadie puede decidir desde la web.
+
 ## Cada semana
 
 En la pestaña **Control**:

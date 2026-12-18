@@ -213,3 +213,26 @@ test("histórico: cada semana cerrada queda en Archivo y se puede consultar", ()
   assert.equal(s.hojas.Archivo.getLastRow() - 1, 34, "17 casillas por semana, sin duplicar");
   assert.equal(s.get("", "40").historico.asignacion, null);
 });
+
+test("empates: Balú decide con su clave; nadie más puede", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post({ accion: "guardar", unidad: "GT", cia: "A", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.post({ accion: "guardar", unidad: "GT", cia: "D", ciclo: "MOUT", ventanas: ["L-MAN"] });
+  s.editar("Control", 2, 2, false);
+  let g = s.get("");
+  assert.deepEqual(g.empates, { "L-MAN": ["A", "D"] });
+  assert.equal(g.asignacion["L-MAN"], "EMPATE");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN", ganador: "A" }).error, "Clave incorrecta");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN", ganador: "B" }).error, "Unidad no empatada");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN", ganador: "A" }).error, "No hay empate en esa casilla");
+  const r = s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN", ganador: "D" });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.asignacion["L-MAN"], "D");
+  assert.equal(s.get("", "52").historico.asignacion["L-MAN"], "D", "archivado");
+  assert.equal(s.hojas.Rejilla.getRange(5, 3).getValue(), "D", "rejilla actualizada");
+  assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN", ganador: "" }).ok, "deshacer");
+  assert.equal(s.get("").asignacion["L-MAN"], "EMPATE");
+  s.control("52", false, "");
+  assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN", ganador: "A" }).error, "Clave incorrecta", "sin clave fijada, nadie decide");
+});

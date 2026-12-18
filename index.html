@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f1a2a">
   <title>Deporte semanal · Peticiones</title>
-  <link rel="stylesheet" href="estilo.css?v=202612172144">
+  <link rel="stylesheet" href="estilo.css?v=202612180714">
 </head>
 <body>
   <header class="vidrio cabecera">
@@ -21,7 +21,7 @@
       <div class="titulo-asig">
         <h2 id="t-asig">Asignación</h2>
         <select id="sel-semana" class="selector" aria-label="Semana"></select>
-        <button type="button" class="boton imprimir" onclick="window.print()">Imprimir · PDF</button>
+        <button type="button" class="boton imprimir" onclick="window.print()">PDF</button>
       </div>
       <div class="rejilla-asig" id="asig"></div>
       <div class="leyenda">
@@ -68,10 +68,12 @@
     </div>
   </footer>
 
+  <div id="bocadillo" class="vidrio bocadillo" role="dialog" aria-label="Decidir empate" hidden></div>
+
   <div id="aviso" class="vidrio aviso" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=202612172144"></script>
-  <script src="reglas.js?v=202612172144"></script>
-  <script src="app.js?v=202612172144"></script>
+  <script src="config.js?v=202612180714"></script>
+  <script src="reglas.js?v=202612180714"></script>
+  <script src="app.js?v=202612180714"></script>
 </body>
 </html>
