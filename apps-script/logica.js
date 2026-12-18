@@ -164,8 +164,68 @@
     });
   }
 
+  /* ---------- Fechas de la semana ---------- */
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+  function lunesISO(anio, semana) {
+    const d = new Date(Date.UTC(anio, 0, 4));
+    const dia = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() - dia + 1 + (semana - 1) * 7);
+    return d;
+  }
+
+  /** Lunes de la semana escrita por Balú: "52" (semana ISO, la más cercana a hoy) o "21-27 dic". Null si no se entiende. */
+  function lunesDeSemana(texto, hoy) {
+    hoy = hoy || new Date();
+    const t = String(texto || "").trim().toLowerCase();
+    let m = t.match(/^(?:s|sem|semana)?\s*(\d{1,2})$/);
+    if (m && +m[1] >= 1 && +m[1] <= 53) {
+      const n = +m[1], y = hoy.getUTCFullYear();
+      let mejor = null;
+      for (const a of [y - 1, y, y + 1]) {
+        const l = lunesISO(a, n);
+        if (!mejor || Math.abs(l - hoy) < Math.abs(mejor - hoy)) mejor = l;
+      }
+      return mejor;
+    }
+    const nums = t.match(/\d{1,2}/g);
+    const palabra = t.match(/[a-záéíóú]{3,}/);
+    if (nums && palabra) {
+      let mes = MESES.findIndex((x) => x.startsWith(palabra[0].slice(0, 3)));
+      if (mes < 0) return null;
+      const d1 = +nums[0];
+      // "29-4 ene": el segundo número va antes del mes y es menor → el lunes cae en el mes anterior
+      const antes = t.slice(0, palabra.index).match(/\d{1,2}/g) || [];
+      if (antes.length > 1 && +antes[1] < d1) mes -= 1;
+      const y = hoy.getUTCFullYear();
+      let mejor = null;
+      for (const a of [y - 1, y, y + 1]) {
+        const f = new Date(Date.UTC(a, mes, d1));
+        if (!mejor || Math.abs(f - hoy) < Math.abs(mejor - hoy)) mejor = f;
+      }
+      return mejor;
+    }
+    return null;
+  }
+
+  /** {L: 21, M: 22, ...} y título de mes ("Diciembre 2026" o "Diciembre 2026 – Enero 2027"). */
+  function fechasSemana(texto, hoy) {
+    const l = lunesDeSemana(texto, hoy);
+    if (!l) return null;
+    const dias = {};
+    let ultimo = null;
+    DIAS.concat(["D"]).forEach((d, i) => {
+      const f = new Date(l.getTime() + i * 86400000);
+      if (d !== "D") dias[d] = f.getUTCDate();
+      ultimo = f;
+    });
+    const nombre = (f) => MESES[f.getUTCMonth()].replace(/^./, (c) => c.toUpperCase()) + " " + f.getUTCFullYear();
+    const mes = nombre(l) === nombre(ultimo) ? nombre(l) : nombre(l) + " – " + nombre(ultimo);
+    return { dias, mes };
+  }
+
   const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, VENTANAS, FIJAS, CIAS_GT, CICLOS, CICLOS_LARGO,
-    PRIORIDAD_CICLO, casilla, semana, clave, pedible, validar, ordenDelDia, rango, asignar, conteo };
+    PRIORIDAD_CICLO, lunesDeSemana, fechasSemana, casilla, semana, clave, pedible, validar, ordenDelDia, rango, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

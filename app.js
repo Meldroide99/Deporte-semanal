@@ -58,6 +58,14 @@
   }
 
   /* ---------- Pintado ---------- */
+  function cabDia(d, fechas, cls) {
+    const s = document.createElement(cls === "div" ? "div" : "span");
+    s.className = "dia";
+    s.title = R.DIAS_LARGO[d];
+    s.textContent = d;
+    if (fechas) { const n = document.createElement("small"); n.textContent = fechas.dias[d]; s.append(" ", n); }
+    return s;
+  }
   function chip(texto, activo, alPulsar) {
     const b = document.createElement("button");
     b.type = "button";
@@ -92,11 +100,8 @@
     const g = $("rejilla");
     g.classList.toggle("solo-lectura", !est.abierto);
     const nodos = [document.createElement("span")];
-    for (const d of R.DIAS) {
-      const s = document.createElement("span");
-      s.className = "dia"; s.textContent = d; s.title = R.DIAS_LARGO[d];
-      nodos.push(s);
-    }
+    const fechas = R.fechasSemana(est.semana);
+    for (const d of R.DIAS) nodos.push(cabDia(d, fechas));
     const orden = R.ordenDelDia(est.sel);
     for (const v of R.VENTANAS) {
       const e = document.createElement("span");
@@ -179,7 +184,8 @@
     const nodos = [];
     const pon = (el, fila, col, alto) => { el.style.gridRow = fila + " / span " + (alto || 1); el.style.gridColumn = String(col); nodos.push(el); return el; };
     const span = (cls, txt) => { const e = document.createElement("div"); e.className = cls; if (txt != null) e.textContent = txt; return e; };
-    R.DIAS.forEach((d, k) => pon(span("dia", d), 1, 3 + k));
+    const fechas = R.fechasSemana(vista.semana);
+    R.DIAS.forEach((d, k) => pon(cabDia(d, fechas, "div"), 1, 3 + k));
     R.VENTANAS.forEach((v, w) => {
       const top = 2 + w * 3;
       const ve = pon(span("ven"), top, 1, 3);
@@ -312,6 +318,9 @@
     const p = $("plazo");
     p.textContent = PRUEBA ? "Modo prueba" : est.abierto ? "Plazo abierto" : "Plazo cerrado";
     p.className = "pildora " + (PRUEBA ? "prueba" : est.abierto ? "abierto" : "cerrado");
+    const f = R.fechasSemana(est.semana);
+    $("mes").hidden = !f;
+    if (f) $("mes").textContent = f.mes;
   }
 
   function pintar() {

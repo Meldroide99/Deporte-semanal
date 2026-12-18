@@ -61,6 +61,9 @@ try {
   await p.getByText("Petición enviada").waitFor();
   assert.deepEqual(gs.get("GT-A").peticion.ventanas, ["L-MAN", "L-FIN", "M-TAR"]);
   assert.equal(gs.get("GT-A").peticion.ciclo, "TRAINING");
+  assert.equal(await p.locator("#mes").textContent(), "Diciembre 2026");
+  assert.equal((await p.locator("#rejilla .dia").first().textContent()).replace(/\s+/g, " "), "L 16");
+  ok("mes arriba y número junto a cada día");
   ok("6 banderas cargadas; GT-A envía 3 ventanas con ciclo y marca la 2ª del lunes");
 
   // 2. Sin horizontal scroll en móvil

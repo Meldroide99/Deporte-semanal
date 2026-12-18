@@ -287,3 +287,12 @@ test("cargador: descarga logica.js de GitHub, guarda copia y funciona sin red", 
   s2.control("52", true);
   assert.equal(s2.get("").semana, "52");
 });
+
+test("fechas: número de semana ISO o texto con mes", () => {
+  const hoy = new Date(Date.UTC(2026, 11, 18));
+  assert.deepEqual(R.fechasSemana("52", hoy), { dias: { L: 21, M: 22, X: 23, J: 24, V: 25, S: 26 }, mes: "Diciembre 2026" });
+  assert.equal(R.fechasSemana("53", hoy).mes, "Diciembre 2026 – Enero 2027");
+  assert.equal(R.fechasSemana("1", hoy).dias.L, 4, "semana 1 de 2027");
+  assert.equal(R.fechasSemana("28 dic - 3 ene", hoy).dias.V, 1);
+  assert.equal(R.fechasSemana("Prueba", hoy), null);
+});
