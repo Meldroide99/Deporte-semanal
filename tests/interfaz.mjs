@@ -42,11 +42,12 @@ async function pagina() {
 }
 const pulsada = (p, sel) => p.locator(sel).getAttribute("aria-pressed");
 
-const dia = (p, d) => p.locator("#dias-pedir").getByRole("button", { name: d, exact: true }).click();
-const v = (id) => '#vertical-pedir [data-id="' + id + '"]';
+const dia = async () => {};
+const v = (id) => '#rejilla [data-id="' + id + '"]';
+const cuenta = (p, d) => p.locator("#rejilla .dia").nth("LMXJVS".indexOf(d)).locator(".cuenta").textContent();
 
 try {
-  // 1. Compañía B pide con ciclo, en la vista vertical
+  // 1. Compañía B pide con ciclo, en la rejilla de la semana
   let p = await pagina();
   await p.getByText("Plazo abierto").waitFor();
   const banderas = await p.$$eval("#cias img", (l) => l.map((i) => i.complete && i.naturalWidth > 0));
@@ -58,19 +59,20 @@ try {
   assert.ok(await p.locator("#enviar").isDisabled(), "sin ciclo no envía");
   await p.getByRole("button", { name: "Training" }).click();
   await dia(p, "Lunes");
-  assert.deepEqual(await p.$$eval("#vertical-pedir .ins-cab span", (l) => l.map((x) => x.textContent)), ["Gym", "Cardio", "Granero"]);
+  assert.deepEqual(await p.$$eval("#rejilla .ins", (l) => l.slice(0, 3).map((x) => x.textContent)), ["Gym", "Cardio", "Granero"]);
+  assert.equal(await p.locator("#rejilla .celda.pedible").count(), 40, "40 casillas pequeñas seleccionables");
+  assert.equal(await p.locator("#rejilla .celda.libre").count(), 3, "solo el sábado tarde es uso libre");
   // Altura proporcional: mañana (2 h) mide 4/3 de la tarde (1,5 h)
   const hMan = await p.locator(v("L-MAN-G")).evaluate((e) => e.getBoundingClientRect().height);
   const hTar = await p.locator(v("L-TAR-C")).evaluate((e) => e.getBoundingClientRect().height);
   assert.ok(Math.abs(hMan / hTar - 4 / 3) < 0.03, "proporción " + hMan + "/" + hTar);
-  const cierre = await p.locator("#vertical-pedir .pista").nth(2).locator(".tramo.cerrado").last().evaluate((e) => e.getBoundingClientRect().height);
-  assert.ok(Math.abs(cierre - 3 * 60 * 0.55) < 1, "granero cerrado de 20:00 a 23:00");
-  assert.equal(await p.locator('#vertical-pedir .tramo.fija.CAB').count(), 1, "lunes: fija de CAB en Gym");
-  ok("vista vertical proporcional con Gym, Cardio y Granero; granero cierra a las 20:00");
+  assert.equal(await p.locator("#rejilla .celda.fija.CAB").count(), 6);
+  assert.equal(await p.locator("#rejilla .celda.fija.ART").count(), 5);
+  ok("toda la semana a la vista; una fila por instalación en cada ventana; altura proporcional");
   await p.click(v("L-MAN-G"));
   await p.click(v("L-MAN-C"));
   await p.click(v("L-FIN-N"));
-  assert.equal(await p.locator("#cupo").textContent(), "3 / 3");
+  assert.equal(await cuenta(p, "L"), "3/3");
   await p.click(v("L-TAR-C"));
   await p.getByText("Máximo 3 al día").waitFor();
   assert.equal(await pulsada(p, v("L-TAR-C")), "false", "la cuarta no entra");
@@ -83,7 +85,7 @@ try {
   assert.deepEqual(gs.get("GT-B").peticion.ventanas, ["L-MAN-G", "L-MAN-C", "L-FIN-N", "L-SIN", "M-TAR-G"]);
   assert.equal(gs.get("GT-B").peticion.ciclo, "TRAINING");
   assert.equal(await p.locator("#mes").textContent(), "Diciembre 2026");
-  assert.equal((await p.locator("#dias-pedir button").first().textContent()).replace(/\s+/g, ""), "L164", "día, número y contador");
+  assert.equal((await p.locator("#rejilla .dia").first().textContent()).replace(/\s+/g, ""), "L163/3", "día, número y contador");
   ok("B pide 3 casillas el lunes (tope), «Sin instalación» y 1 el martes");
 
   // 2. Sin desplazamiento horizontal en móvil
@@ -96,7 +98,7 @@ try {
   await p.getByRole("button", { name: "FTX" }).click();
   await dia(p, "Lunes");
   for (const id of ["L-MAN-G", "L-MAN-N", "L-FIN-C", "L-TAR-N"]) await p.click(v(id));
-  assert.equal(await p.locator("#cupo").textContent(), "4 / 4");
+  assert.equal(await cuenta(p, "L"), "4/4");
   await p.click("#enviar");
   await p.getByText("Petición enviada").waitFor();
   assert.equal(gs.get("GT-E").peticion.ventanas.length, 4);
@@ -121,21 +123,19 @@ try {
   ok("recarga, modificar, borrar y deshacer");
   await p.screenshot({ path: "/tmp/web-abierta.png", fullPage: true });
 
-  // 5. Plazo cerrado: solo lectura y asignación vertical con ciclo
+  // 5. Plazo cerrado: solo lectura y asignación con ciclo
   gs.control("16-22 dic", false, "tigre");
   gs.editar("Control", 2, 2, false);
   p = await pagina();
   await p.getByText("Plazo cerrado").waitFor();
   await p.locator("#bloque-asig").waitFor();
   assert.ok(await p.locator("#barra").isHidden());
-  await p.locator("#dias-asig").getByRole("button", { name: "Lunes", exact: true }).click();
-  const lunes = p.locator('#asig .dia-v[data-dia="L"]');
-  assert.ok(await lunes.isVisible());
-  assert.ok(await p.locator('#asig .dia-v[data-dia="M"]').isHidden(), "en el móvil, un día cada vez");
+  const lunes = p.locator("#asig");
+  assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "toda la semana a la vez");
   assert.equal(await lunes.locator('[data-id="L-MAN-C"] .ciclo').textContent(), "Training", "ciclo en pequeño");
-  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "tramo ventana empate decidible");
+  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "celda vacia empate decidible".replace("vacia ", ""));
   assert.equal(await lunes.locator('[data-id="L-MAN-G"] img').count(), 2, "banderas de B y E en el empate");
-  assert.equal((await lunes.locator(".sin-res").textContent()).replace(/\s+/g, ""), "SininstalaciónBTraining");
+  assert.equal((await lunes.locator(".sin-res").first().textContent()).replace(/\s+/g, ""), "BTraining");
   ok("asignación: empate en amarillo, ciclo junto a la compañía y «Sin instalación» al pie");
 
   // 6. Balú decide el empate y da una casilla libre a quien no tenía instalación
@@ -163,10 +163,10 @@ try {
   // 7. Impresión: los 6 días a la vez
   await p.emulateMedia({ media: "print" });
   assert.ok(await p.locator("#bloque-ventanas").isHidden(), "al imprimir solo sale la asignación");
-  assert.ok(await p.locator('#asig .dia-v[data-dia="S"]').isVisible(), "al imprimir salen todos los días");
+  assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "al imprimir salen todos los días");
   await p.emulateMedia({ media: "screen" });
   await p.setViewportSize({ width: 1280, height: 900 });
-  assert.ok(await p.locator('#asig .dia-v[data-dia="S"]').isVisible(), "pantalla ancha: toda la semana");
+  assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "pantalla ancha: toda la semana");
   await p.screenshot({ path: "/tmp/web-cerrada-ancha.png", fullPage: true });
   ok("PDF y pantalla ancha muestran la semana entera");
 
@@ -178,7 +178,6 @@ try {
   await p.locator("#sel-semana").waitFor();
   assert.equal(await p.locator("#sel-semana option").count(), 2);
   await p.selectOption("#sel-semana", "16-22 dic");
-  await p.locator("#dias-asig").getByRole("button", { name: "Lunes", exact: true }).click();
   await p.locator('#asig [data-id="L-MAN-G"] img').waitFor();
   ok("histórico: selector entre semanas");
 
@@ -191,8 +190,7 @@ try {
   await pc.getByText("Modo prueba").waitFor();
   await pc.getByRole("button", { name: "Compañía CSS", exact: true }).click();
   await pc.getByRole("button", { name: "LFX" }).click();
-  await pc.locator("#dias-pedir").getByRole("button", { name: "Jueves", exact: true }).click();
-  await pc.click('#vertical-pedir [data-id="J-MAN-N"]');
+  await pc.click('#rejilla [data-id="J-MAN-N"]');
   await pc.click("#enviar");
   await pc.getByText("Petición enviada").waitFor();
   await pc.screenshot({ path: "/tmp/web-clara.png", fullPage: true });

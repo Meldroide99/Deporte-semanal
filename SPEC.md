@@ -18,7 +18,7 @@ Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación �
 - Límite: 3 casillas por día en total; la E, 4.
 - Cada compañía declara su ciclo. El ciclo no decide: sale en pequeño junto a la compañía en el resultado.
 - «Sin instalación»: una casilla por día, al pie del día. No cuenta para el límite.
-- Vista vertical por día, altura proporcional a la duración. Uso libre en gris, cerrado rayado, fijas con escudo.
+- Rejilla de toda la semana (pedir y resultado): días en columnas, una fila por instalación en cada ventana. Cada instalación es una casilla pequeña seleccionable. Sin huecos de uso libre. Altura proporcional a la duración de la ventana. Fijas con escudo.
 - Petición modificable hasta el cierre. Cuenta la última versión.
 
 ## Asignación (sin prioridades)
@@ -39,5 +39,5 @@ Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación �
 
 ## Cómo sabremos que funciona
 1. `npm test`: reglas, límite 3/4, empates, «Sin instalación», servidor, histórico y reseteo.
-2. `npm run test:web`: móvil simulado; proporciones, límite, envío, decisión de Balú, impresión.
+2. `npm run test:web`: móvil simulado; 40 casillas seleccionables, límite, envío, decisión de Balú, impresión.
 3. Balú revisa la web en el móvil con una semana real y la da por buena.

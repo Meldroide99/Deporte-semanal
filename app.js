@@ -5,8 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, semana: "", abierto: false, ocupado: false, dia: hoyDia() };
-  function hoyDia() { const n = new Date().getDay(); return R.DIAS[n >= 1 && n <= 6 ? n - 1 : 0]; }
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -59,12 +58,8 @@
   }
 
   /* ---------- Pintado ---------- */
-  const PPM = 0.55; // píxeles por minuto: la altura de cada tramo es proporcional a su duración
-  const M = R.minutos;
-  const alto = (a, b) => (M(b) - M(a)) * PPM;
-  const arriba = (h) => (M(h) - M(R.DIA_INI)) * PPM;
-  const ALTO_DIA = alto(R.DIA_INI, R.DIA_FIN);
-
+  /* ---------- Pintado ---------- */
+  const PPH = 20; // píxeles por hora: la altura de cada fila es proporcional a la duración de la ventana
   function chip(texto, activo, alPulsar) {
     const b = document.createElement("button");
     b.type = "button";
@@ -106,119 +101,87 @@
     })));
   }
 
-  /** Pestañas de días (L–S) con su número. cuenta: {L: 2} opcional. */
-  function pintarDias(contenedor, fechas, cuenta) {
-    contenedor.replaceChildren(...R.DIAS.map((d) => {
-      const b = chip("", est.dia === d, () => { est.dia = d; pintar(); });
-      b.classList.add("dia-tab");
-      b.setAttribute("aria-label", R.DIAS_LARGO[d]);
-      b.append(el("b", "", d));
-      if (fechas) b.append(el("small", "", String(fechas.dias[d])));
-      if (cuenta && cuenta[d]) b.append(el("i", "punto", String(cuenta[d])));
-      return b;
-    }));
-  }
-
-  /** Eje de horas: 05 … 23. */
-  function eje() {
-    const e = el("div", "eje");
-    const cuerpo = el("div", "eje-cuerpo"); cuerpo.style.height = ALTO_DIA + "px";
-    for (let h = M(R.DIA_INI) / 60; h <= M(R.DIA_FIN) / 60; h++) {
-      const t = el("span", "", String(h).padStart(2, "0"));
-      t.style.top = (h * 60 - M(R.DIA_INI)) * PPM + "px";
-      cuerpo.appendChild(t);
-    }
-    e.append(el("div", "eje-cab"), cuerpo);
-    return e;
-  }
-
-  /** Tramos de una instalación en un día: cerrado, uso libre o ventana. */
-  function tramos(dia, ins) {
-    const [abre, cierra] = R.HORARIO[ins];
-    const res = [];
-    if (M(abre) > M(R.DIA_INI)) res.push({ tipo: "cerrado", ini: R.DIA_INI, fin: abre });
-    let t = abre;
-    for (const v of R.VENTANAS) {
-      if (M(v.ini) >= M(cierra)) break;
-      if (M(v.ini) > M(t)) res.push({ tipo: "libre", ini: t, fin: v.ini });
-      const c = R.casilla(dia, v.id, ins);
-      res.push(c.tipo === "LIBRE" ? { tipo: "libre", ini: v.ini, fin: v.fin } : { tipo: "ventana", ini: v.ini, fin: v.fin, c, v });
-      t = v.fin;
-    }
-    if (M(cierra) > M(t)) res.push({ tipo: "libre", ini: t, fin: cierra });
-    if (M(cierra) < M(R.DIA_FIN)) res.push({ tipo: "cerrado", ini: cierra, fin: R.DIA_FIN });
-    // Une tramos libres seguidos (sábado tarde).
-    return res.reduce((a, x) => { const u = a[a.length - 1]; if (u && u.tipo === "libre" && x.tipo === "libre") u.fin = x.fin; else a.push({ ...x }); return a; }, []);
-  }
 
   /**
-   * Columna vertical de un día. pintaVentana(bloque, tramo) rellena cada ventana pedible o fija.
-   * pie: nodo para «Sin instalación».
+   * Rejilla de la semana: columnas = días; filas = una por instalación en cada ventana.
+   * pinta(celda, c) rellena cada casilla pedible. cabeza(d) y pie(d) añaden lo propio de cada modo.
    */
-  function columnaDia(dia, fechas, pintaVentana, pie) {
-    const col = el("div", "dia-v"); col.dataset.dia = dia;
-    const cab = el("div", "dia-cab", R.DIAS_LARGO[dia]);
-    if (fechas) cab.append(" ", el("small", "", String(fechas.dias[dia])));
-    const ins = el("div", "ins-cab");
-    for (const i of R.INST) ins.append(el("span", "", R.INST_LARGO[i]));
-    const pistas = el("div", "pistas"); pistas.style.height = ALTO_DIA + "px";
-    for (const i of R.INST) {
-      const p = el("div", "pista");
-      for (const t of tramos(dia, i)) {
-        const b = el(t.tipo === "ventana" && t.c.tipo === "PEDIBLE" ? "button" : "div", "tramo " + t.tipo);
-        b.style.top = arriba(t.ini) + "px";
-        b.style.height = alto(t.ini, t.fin) + "px";
-        if (t.tipo === "libre" && alto(t.ini, t.fin) >= 26) b.append(el("span", "rot", "Uso libre"));
-        if (t.tipo === "cerrado" && alto(t.ini, t.fin) >= 26) b.append(el("span", "rot", "Cerrado"));
-        if (t.tipo === "ventana") {
-          if (t.c.tipo === "FIJA") { b.classList.add("fija", t.c.fija); b.append(etiquetaUnidad(t.c.fija)); b.setAttribute("aria-label", R.INST_LARGO[i] + ", " + t.v.nombre.toLowerCase() + ": " + t.c.fija); }
-          else { b.type = "button"; b.dataset.id = t.c.id; pintaVentana(b, t); }
-        }
-        p.appendChild(b);
-      }
-      pistas.appendChild(p);
+  function rejilla(fechas, pinta, cabeza, pie) {
+    const nodos = [];
+    const pon = (e, fila, col, alto) => { e.style.gridRow = fila + " / span " + (alto || 1); e.style.gridColumn = String(col); nodos.push(e); return e; };
+    const filas = ["auto"];
+    R.DIAS.forEach((d, k) => {
+      const h = pon(el("div", "dia"), 1, 3 + k);
+      h.append(el("b", "", d));
+      if (fechas) h.append(el("small", "", String(fechas.dias[d])));
+      h.title = R.DIAS_LARGO[d];
+      if (cabeza) cabeza(h, d);
+    });
+    let fila = 2;
+    R.VENTANAS.forEach((v, w) => {
+      const alto = Math.round((R.minutos(v.fin) - R.minutos(v.ini)) / 60 * PPH);
+      if (w > 0) { filas.push("6px"); fila++; }
+      const ve = pon(el("div", "ven"), fila, 1, 3);
+      ve.append(el("b", "", v.nombre), el("span", "", v.horas));
+      R.INST.forEach((ins, i) => {
+        filas.push(alto + "px");
+        pon(el("div", "ins", R.INST_LARGO[ins]), fila + i, 2);
+        R.DIAS.forEach((d, k) => {
+          const c = R.casilla(d, v.id, ins);
+          const nombre = R.DIAS_LARGO[d] + ", " + v.nombre.toLowerCase() + ", " + R.INST_LARGO[ins];
+          let e;
+          if (c.tipo === "LIBRE") { e = el("div", "celda libre", i === 0 ? "Libre" : ""); e.setAttribute("aria-label", nombre + ": uso libre"); }
+          else if (c.tipo === "FIJA") { e = el("div", "celda fija " + c.fija); e.append(etiquetaUnidad(c.fija)); e.setAttribute("aria-label", nombre + ": " + c.fija); }
+          else { e = el("button", "celda"); e.type = "button"; e.dataset.id = c.id; e.setAttribute("aria-label", nombre); pinta(e, c, v); }
+          pon(e, fila + i, 3 + k);
+        });
+      });
+      fila += 3;
+    });
+    if (pie) {
+      filas.push("6px", "auto"); fila++;
+      pon(el("div", "ven sin-etq", "Sin instalación"), fila, 1).style.gridColumn = "1 / span 2";
+      R.DIAS.forEach((d, k) => pon(pie(d), fila, 3 + k));
     }
-    col.append(cab, ins, pistas);
-    if (pie) col.appendChild(pie);
-    return col;
+    const g = el("div", "rejilla");
+    g.style.gridTemplateRows = filas.join(" ");
+    g.replaceChildren(...nodos);
+    return g;
   }
 
-  /* --- Petición: un día cada vez --- */
+  /* --- Petición --- */
   function pintarPeticion() {
     const fechas = R.fechasSemana(est.semana);
     const n = R.porDia(est.sel);
-    const cuenta = {};
-    for (const d of R.DIAS) cuenta[d] = (n[d] || 0) + (est.sel.includes(d + "-SIN") ? 1 : 0);
-    pintarDias($("dias-pedir"), fechas, cuenta);
-    const d = est.dia;
     const lim = R.limite(est.cia);
-    $("cupo").textContent = (n[d] || 0) + " / " + lim;
-    $("cupo").classList.toggle("lleno", (n[d] || 0) >= lim);
     const mia = R.clave(est.unidad, est.cia);
-    const pinta = (b, t) => {
-      const pedida = est.sel.includes(t.c.id);
+    const pinta = (b, c) => {
+      const pedida = est.sel.includes(c.id);
       b.classList.add("pedible");
       b.setAttribute("aria-pressed", pedida ? "true" : "false");
-      b.setAttribute("aria-label", R.INST_LARGO[t.c.inst] + ", " + t.v.nombre.toLowerCase() + (pedida ? ", pedida" : ""));
+      if (pedida) { b.append(bandera(est.cia)); b.setAttribute("aria-label", b.getAttribute("aria-label") + ", pedida"); }
       b.disabled = !est.abierto && !pedida;
-      if (pedida) b.append(etiquetaUnidad(mia));
-      else b.append(el("span", "horas", t.v.horas));
-      b.onclick = () => alternar(t.c.id);
+      b.onclick = () => alternar(c.id);
     };
-    const sinId = d + "-SIN";
-    const pie = el("button", "sin-inst");
-    pie.type = "button";
-    pie.dataset.id = sinId;
-    pie.setAttribute("aria-pressed", est.sel.includes(sinId) ? "true" : "false");
-    pie.disabled = !est.abierto && !est.sel.includes(sinId);
-    pie.append(el("i", "caja"), el("span", "", "Sin instalación"));
-    pie.onclick = () => alternar(sinId);
-    const v = $("vertical-pedir");
-    v.classList.toggle("solo-lectura", !est.abierto);
-    v.replaceChildren(eje(), columnaDia(d, fechas, pinta, pie));
+    const cabeza = (h, d) => { const x = el("i", "cuenta" + ((n[d] || 0) >= lim ? " lleno" : ""), (n[d] || 0) + "/" + lim); h.append(x); };
+    const pie = (d) => {
+      const id = d + "-SIN";
+      const b = el("button", "celda sin-inst");
+      b.type = "button"; b.dataset.id = id;
+      b.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación");
+      b.setAttribute("aria-pressed", est.sel.includes(id) ? "true" : "false");
+      b.disabled = !est.abierto && !est.sel.includes(id);
+      b.append(el("i", "caja"));
+      b.onclick = () => alternar(id);
+      return b;
+    };
+    const g = rejilla(fechas, pinta, cabeza, pie);
+    g.id = "rejilla";
+    g.classList.toggle("solo-lectura", !est.abierto);
+    $("rejilla").replaceWith(g);
   }
 
-  /* --- Resultado: todos los días (en el móvil, uno cada vez) --- */
+  /* --- Resultado --- */
   function pintarSelector() {
     const sel = $("sel-semana");
     const lista = [];
@@ -240,38 +203,35 @@
     $("t-asig").textContent = $("sel-semana").hidden ? "Asignación · semana " + vista.semana : "Asignación";
     const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
     const fechas = R.fechasSemana(vista.semana);
-    pintarDias($("dias-asig"), fechas);
     const dec = !est.vista && est.decidibles ? est.decidibles : {};
     const ciclo = (cia) => a["CICLO-" + cia] ? R.CICLOS_LARGO[a["CICLO-" + cia]] || a["CICLO-" + cia] : "";
     const conCiclo = (cia) => { const f = etiquetaUnidad("GT-" + cia); const c = ciclo(cia); if (c) f.append(el("small", "ciclo", c)); return f; };
-    const pinta = (b, t) => {
-      const r = a[t.c.id] || "";
-      const nombre = R.DIAS_LARGO[t.c.dia] + ", " + t.v.nombre.toLowerCase() + ", " + R.INST_LARGO[t.c.inst];
+    const pinta = (b, c) => {
+      const r = a[c.id] || "";
       b.disabled = true;
-      if (r === "") { b.classList.add("vacia"); b.append(el("span", "rot", "Uso libre")); }
-      else if (r === "EMPATE") { b.classList.add("empate"); for (const c of dec[t.c.id] || []) b.append(bandera(c)); if (!dec[t.c.id]) b.append(el("span", "rot", "Pendiente")); }
+      if (r === "") b.classList.add("vacia");
+      else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) b.append(bandera(x)); if (!dec[c.id]) b.append(el("span", "rot", "…")); }
       else { b.classList.add("gt"); b.append(conCiclo(r)); if ("GT-" + r === mia) b.classList.add("mia"); }
-      b.setAttribute("aria-label", nombre + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
-      const cand = dec[t.c.id];
+      b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
+      const cand = dec[c.id];
       if (cand) {
         b.disabled = false;
         b.classList.add("decidible");
         if (r === "") b.append(el("i", "mas", "+"));
-        b.onclick = () => abrirBocadillo(b, t.c.id, cand, r === "EMPATE" ? "" : r);
+        b.onclick = () => abrirBocadillo(b, c.id, cand, r === "EMPATE" ? "" : r);
       }
     };
-    const dias = el("div", "dias-v");
-    for (const d of R.DIAS) {
+    const pie = (d) => {
       const lista = (a["SIN-" + d] || "").split(",").filter(Boolean);
-      const pie = el("div", "sin-res");
-      pie.append(el("span", "rot", "Sin instalación"));
-      for (const c of lista) { const s = el("span", "sin-cia"); s.append(conCiclo(c)); pie.append(s); }
-      if (!lista.length) pie.append(el("span", "nadie", "—"));
-      const col = columnaDia(d, fechas, pinta, pie);
-      col.classList.toggle("activo", d === est.dia);
-      dias.appendChild(col);
-    }
-    $("asig").replaceChildren(eje(), dias);
+      const e = el("div", "celda sin-res");
+      for (const c of lista) { const s = el("span", "sin-cia"); s.append(bandera(c), el("span", "nom", c)); const cc = ciclo(c); if (cc) s.append(el("small", "ciclo", cc)); e.append(s); }
+      e.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación " + (lista.join(", ") || "nadie"));
+      return e;
+    };
+    const g = rejilla(fechas, pinta, null, pie);
+    g.id = "asig";
+    g.classList.add("resultado");
+    $("asig").replaceWith(g);
   }
 
   /* ---------- Bocadillo: Balú decide empates y da casillas libres (con su clave) ---------- */
