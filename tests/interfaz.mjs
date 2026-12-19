@@ -176,7 +176,8 @@ try {
   // 6. Balú decide el empate y da una casilla libre a quien no tenía instalación
   assert.equal(await lunes.locator('[data-id="L-MAN-G"]').isDisabled(), true, "sin «Editar» no se toca nada");
   await p.click("#editar");
-  await p.fill("#autor", "Cte. Prueba"); // una sola vez: quién edita
+  assert.equal(await p.locator("#autor option").count(), 10, "desplegable: elige, A, B, C, D, E, CSS, CAB, ART, Balú");
+  await p.selectOption("#autor", "B"); // una sola vez: qué unidad edita
   await p.getByRole("button", { name: "Entrar" }).click();
   await p.locator("#asig.editando").waitFor(); // editar no pide contraseña
   assert.equal(await p.locator("#editar").textContent(), "Salir");
@@ -323,7 +324,7 @@ try {
   // 6d. Hoja lenta: una respuesta vieja que llega mientras Balú edita no borra lo editado
   {
     const q = await pagina("semana");
-    await q.evaluate(() => { localStorage.setItem("deporte-unidad", JSON.stringify({ unidad: "GT", cia: "B", ciclo: "TRAINING" })); localStorage.setItem("deporte-autor", "Cte. Prueba"); });
+    await q.evaluate(() => { localStorage.setItem("deporte-unidad", JSON.stringify({ unidad: "GT", cia: "B", ciclo: "TRAINING" })); localStorage.setItem("deporte-autor", "Balú"); });
     retraso = 2500;
     await q.reload();
     await q.locator("#editar:not([hidden])").waitFor();
@@ -350,7 +351,7 @@ try {
   assert.equal(gs.get("").asignacion["S-FIN-G"], "EMPATE");
   {
     const q = await pagina("semana");
-    await q.evaluate(() => localStorage.setItem("deporte-autor", "Cte. Prueba"));
+    await q.evaluate(() => localStorage.setItem("deporte-autor", "Balú"));
     await q.locator("#editar:not([hidden])").waitFor();
     await q.click("#editar");
     const emp = q.locator('#asig [data-id="S-FIN-G"]');
@@ -373,7 +374,7 @@ try {
   }
   {
     const q = await pagina("semana");
-    await q.evaluate(() => localStorage.setItem("deporte-autor", "Cte. Prueba"));
+    await q.evaluate(() => localStorage.setItem("deporte-autor", "Balú"));
     await q.locator("#editar:not([hidden])").waitFor();
     await q.click("#editar");
     await q.locator("#asig.editando").waitFor();
@@ -409,7 +410,7 @@ try {
     await q.locator("#registro:not([hidden])").waitFor();
     assert.match(await q.locator("#registro summary").textContent(), /^Cambios \(\d+\)$/);
     assert.equal(await q.locator("#registro-lista li").first().locator(".rg-que").textContent(), "Cerró la semana");
-    assert.match(await q.locator("#registro-lista").textContent(), /Cte\. Prueba/);
+    assert.match(await q.locator("#registro-lista").textContent(), /· B/);
     await q.setViewportSize({ width: 1280, height: 900 });
     await q.waitForTimeout(400); await q.screenshot({ path: "/tmp/registro-ancho.png", timeout: 8000 }).catch(() => {});
     await q.close();

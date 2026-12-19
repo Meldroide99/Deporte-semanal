@@ -406,17 +406,20 @@
     if (localStorage.getItem(AUTOR)) { entrarEdicion(); return; }
     // Una sola vez: quién edita, para el registro de cambios
     const f = el("form", "b-entrar");
-    const i = el("input", "b-clave"); i.id = "autor"; i.placeholder = "Tu nombre o unidad"; i.autocomplete = "name"; i.maxLength = 40;
+    // Desplegable de unidades (Balú, 19-12-2026): más fácil que escribir
+    const i = el("select", "b-clave selector"); i.id = "autor"; i.setAttribute("aria-label", "Unidad");
+    const vacia = el("option", "", "Elige tu unidad"); vacia.value = ""; vacia.disabled = true; vacia.selected = true; i.append(vacia);
+    for (const u of R.UNIDADES_EDITAR.concat("Balú")) { const o = el("option", "", u === "CAB" || u === "ART" || u === "Balú" ? u : "Compañía " + u); o.value = u; i.append(o); }
     const ok = el("button", "boton", "Entrar"); ok.type = "submit";
     f.append(i, ok);
     f.onsubmit = (e2) => {
       e2.preventDefault();
-      const n = i.value.trim();
+      const n = i.value;
       if (!n) { i.focus(); return; }
       localStorage.setItem(AUTOR, n);
       entrarEdicion();
     };
-    mostrarBocadillo($("editar"), [el("div", "b-titulo", "¿Quién edita?"), el("div", "b-nota", "Sale en el registro de cambios."), f]);
+    mostrarBocadillo($("editar"), [el("div", "b-titulo", "¿Qué unidad edita?"), el("div", "b-nota", "Sale en el registro de cambios."), f]);
     setTimeout(() => i.focus(), 50);
   };
 
