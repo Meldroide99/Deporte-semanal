@@ -219,6 +219,7 @@
     $("vacio-asig").textContent = vacio;
     $("asig").hidden = !vista;
     $("editar").hidden = true;
+    $("final").hidden = true;
     if (!vista) pintarBandeja(false);
     document.querySelector("#bloque-asig .leyenda").hidden = !vista;
     $("bloque-asig").querySelector(".imprimir:not(#editar)").hidden = !vista;
@@ -300,11 +301,12 @@
       }
       return e;
     };
-    const editable = !!vista.actual && !PRUEBA;
+    const editable = !!vista.actual && !PRUEBA && !est.definitiva;
+    $("final").hidden = !editable;
     $("editar").hidden = !editable;
     if (!editable) { est.editar = false; est.moviendo = null; est.pincel = ""; }
     $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
-    $("editar").textContent = est.editar ? "Hecho" : "Editar";
+    $("editar").textContent = est.editar ? "Salir" : "Editar";
     pintarBandeja(est.editar && !!vista.actual);
     const g = rejilla(fechas, pinta, null, pie, true);
     g.id = "asig";
@@ -314,7 +316,6 @@
   }
 
   /* ---------- Bocadillo: Balú decide empates y da casillas libres (con su clave) ---------- */
-  const CLAVE_BALU = "deporte-clave-balu";
   let ocultar;
   function cerrarBocadillo() { const b = $("bocadillo"); b.classList.remove("visible"); clearTimeout(ocultar); ocultar = setTimeout(() => { b.hidden = true; }, 250); }
   /** Pulsar una casilla del resultado: si hay una ficha en movimiento, la deja aquí; si no, abre el bocadillo. */
@@ -400,27 +401,7 @@
       if (sinGuardar()) { guardar().then((ok) => { if (ok) { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); } }); return; }
       est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); return;
     }
-    if (localStorage.getItem(CLAVE_BALU)) { entrarEdicion(); return; }
-    // Pide la contraseña antes de dejar editar
-    const f = el("form", "b-entrar");
-    const i = el("input", "b-clave"); i.type = "password"; i.id = "clave-balu"; i.placeholder = "Contraseña"; i.autocomplete = "current-password";
-    const ok = el("button", "boton", "Entrar"); ok.type = "submit";
-    f.append(i, ok);
-    f.onsubmit = async (e2) => {
-      e2.preventDefault();
-      const clave = i.value.trim();
-      if (!clave) { i.focus(); return; }
-      ok.disabled = true;
-      try {
-        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "clave", claveBalu: clave }) }).then((x) => x.json());
-        if (!r.ok) { avisar(r.error === "Clave incorrecta" ? "Contraseña incorrecta" : r.error || "No se pudo comprobar"); i.select(); ok.disabled = false; return; }
-        localStorage.setItem(CLAVE_BALU, clave);
-        entrarEdicion();
-        avisar("Modo editar");
-      } catch (x) { avisar("Sin conexión"); ok.disabled = false; }
-    };
-    mostrarBocadillo($("editar"), [el("div", "b-titulo", "Editar la asignación"), f]);
-    setTimeout(() => i.focus(), 50);
+    entrarEdicion();
   };
 
   /* ---------- Edición directa: arrastrar, quitar (×), añadir desde la bandeja ---------- */
@@ -489,11 +470,8 @@
     const g = el("button", "boton guardar" + (n ? " pendiente" : ""), est.guardando ? "Guardando…" : n ? "Guardar · " + n : "Guardado");
     g.type = "button"; g.id = "guardar"; g.disabled = !n || est.guardando;
     g.onclick = () => guardar();
-    const fin = el("button", "boton final", "Final");
-    fin.type = "button"; fin.id = "final"; fin.disabled = est.guardando;
-    fin.onclick = (ev) => { ev.stopPropagation(); pedirFinal(fin); };
     const acc = el("div", "acciones-edicion");
-    acc.append(g, fin);
+    acc.append(g);
     b.replaceChildren(acc, ...R.UNIDADES_EDITAR.map((u) => {
       const f = el("button", "ficha" + (est.pincel === u ? " activa" : ""));
       f.type = "button";
@@ -606,13 +584,11 @@
     const lista = Object.entries(est.borrador).map(([casilla, ganador]) => ({ casilla, ganador }));
     if (!lista.length) return true;
     if (est.guardando) return false;
-    const claveBalu = localStorage.getItem(CLAVE_BALU) || "";
-    est.guardando = true; pintarBandeja(true);
+    est.guardando = true; pintarBandeja(est.editar);
     const marca = est.ediciones;
     try {
-      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", claveBalu, cambios: lista }) }).then((x) => x.json());
+      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", cambios: lista }) }).then((x) => x.json());
       if (!r.ok) {
-        if (r.error === "Clave incorrecta") localStorage.removeItem(CLAVE_BALU);
         avisar("No guardado: " + (r.error || "error"));
         return false;
       }
@@ -628,22 +604,30 @@
 
   /** Final: guarda, cierra el plazo y marca la semana como definitiva. */
   function pedirFinal(boton) {
-    const ok = el("button", "boton", "Cerrar la semana");
-    ok.type = "button";
-    ok.onclick = async () => {
+    const f = el("form", "b-entrar");
+    const clave = el("input", "b-clave"); clave.type = "password"; clave.id = "clave-final"; clave.placeholder = "Contraseña"; clave.autocomplete = "current-password";
+    const ok = el("button", "boton", "Cerrar la semana"); ok.type = "submit";
+    f.append(clave, ok);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!clave.value.trim()) { clave.focus(); return; }
       ok.disabled = true;
-      if (!(await guardar())) { ok.disabled = false; return; }
       try {
-        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "finalizar", claveBalu: localStorage.getItem(CLAVE_BALU) || "" }) }).then((x) => x.json());
+        const c = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "clave", claveBalu: clave.value.trim() }) }).then((x) => x.json());
+        if (!c.ok) { avisar(c.error === "Clave incorrecta" ? "Contraseña incorrecta" : c.error || "No se pudo comprobar"); clave.select(); ok.disabled = false; return; }
+        if (!(await guardar())) { ok.disabled = false; return; }
+        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "finalizar", claveBalu: clave.value.trim() }) }).then((x) => x.json());
         if (!r.ok) { avisar("No cerrada: " + (r.error || "error")); ok.disabled = false; return; }
         est.abierto = !!r.abierto; est.definitiva = !!r.definitiva;
         est.asignacion = r.asignacion; superponerBorrador(); est.semanas = r.semanas || est.semanas;
         est.editar = false; est.pincel = ""; cerrarBocadillo(); pintar();
         avisar("Semana definitiva");
-      } catch (e) { avisar("Sin conexión"); ok.disabled = false; }
+      } catch (x) { avisar("Sin conexión"); ok.disabled = false; }
     };
-    mostrarBocadillo(boton, [el("div", "b-titulo", "Cerrar la semana"), el("div", "b-nota", "Guarda los cambios, cierra el plazo y la marca como definitiva."), ok]);
+    mostrarBocadillo(boton, [el("div", "b-titulo", "Cerrar la semana"), el("div", "b-nota", "Guarda los cambios, cierra el plazo en la Hoja y la marca como definitiva. Después ya no se edita."), f]);
+    setTimeout(() => clave.focus(), 50);
   }
+  $("final").onclick = (ev) => { ev.stopPropagation(); pedirFinal($("final")); };
   addEventListener("beforeunload", (e) => { if (sinGuardar()) { e.preventDefault(); e.returnValue = ""; } });
 
   async function verSemana(semana) {

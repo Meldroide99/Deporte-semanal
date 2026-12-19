@@ -176,12 +176,9 @@ try {
   // 6. Balú decide el empate y da una casilla libre a quien no tenía instalación
   assert.equal(await lunes.locator('[data-id="L-MAN-G"]').isDisabled(), true, "sin «Editar» no se toca nada");
   await p.click("#editar");
-  await p.fill("#clave-balu", "gato");
-  await p.getByRole("button", { name: "Entrar" }).click();
-  await p.getByText("Contraseña incorrecta").waitFor();
-  await p.fill("#clave-balu", "tigre");
-  await p.getByRole("button", { name: "Entrar" }).click();
-  await p.locator("#asig.editando").waitFor();
+  await p.locator("#asig.editando").waitFor(); // editar no pide contraseña
+  assert.equal(await p.locator("#editar").textContent(), "Salir");
+  assert.equal(await p.locator("#bandeja #final").count(), 0, "Final no está en la bandeja");
   await lunes.locator('[data-id="L-MAN-G"]').click();
   await p.locator("#bocadillo.visible").waitFor();
   await p.getByRole("button", { name: "Dar a E" }).click();
@@ -396,12 +393,18 @@ try {
     await q.click('#asig [data-id="J-MAN-N"]');
     await q.getByRole("button", { name: "Dar a CSS" }).click();
     await cerrarB(q);
-    await q.click("#final");
+    await q.click("#final"); // arriba, junto al título de la semana
+    await q.fill("#clave-final", "gato");
+    await q.getByRole("button", { name: "Cerrar la semana" }).click();
+    await q.getByText("Contraseña incorrecta").waitFor();
+    assert.equal(gs.get("").definitiva, false, "sin la contraseña no se cierra");
+    await q.fill("#clave-final", "tigre");
     await q.getByRole("button", { name: "Cerrar la semana" }).click();
     await q.getByText("Semana definitiva").first().waitFor();
     await q.locator("#t-asig .definitiva").waitFor();
     const g = gs.get("");
     assert.deepEqual([g.definitiva, g.abierto, g.asignacion["J-MAN-N"]], [true, false, "CSS"], "Final guarda lo pendiente y cierra");
+    assert.ok(await q.locator("#editar").isHidden() && await q.locator("#final").isHidden(), "tras Final no se edita");
     await q.close();
   }
   ok("Guardar con contador, borrador que sobrevive a recargar y Final que cierra la semana");

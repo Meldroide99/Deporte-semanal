@@ -151,7 +151,6 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.deepEqual(g.decidibles["L-MAN-G"], ["B", "CSS"]);
   assert.deepEqual(g.decidibles["L-FIN-N"], ["E"], "casilla libre del lunes para la E");
   assert.equal(g.decidibles["M-MAN-G"], undefined);
-  assert.equal(s.post({ accion: "decidir", claveBalu: "gato", casilla: "L-MAN-G", ganador: "B" }).error, "Clave incorrecta");
   assert.equal(s.post({ accion: "clave", claveBalu: "gato" }).error, "Clave incorrecta");
   assert.ok(s.post({ accion: "clave", claveBalu: "tigre" }).ok, "comprobar la clave al pulsar Editar");
   assert.equal(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "Z" }).error, "Compañía no válida");
@@ -165,7 +164,7 @@ test("Balú decide desde la web con su clave: empates y casillas libres", () => 
   assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "L-MAN-G", ganador: "" }).ok, "deshacer");
   assert.equal(s.get("").asignacion["L-MAN-G"], "EMPATE");
   s.control("52", false, "");
-  assert.equal(s.post({ accion: "decidir", claveBalu: "", casilla: "L-MAN-G", ganador: "B" }).error, "Falta la contraseña en Control!B3", "sin clave fijada, nadie decide");
+  assert.ok(s.post({ accion: "decidir", casilla: "L-MAN-G", ganador: "B" }).ok, "editar no pide contraseña");
 });
 
 test("Balú edita cualquier casilla: dar, vaciar y mover una ficha", () => {
@@ -350,6 +349,8 @@ test("Final: cierra el plazo, conserva lo editado y marca la semana como definit
   assert.ok(r.ok, r.error);
   const g = s.get("");
   assert.deepEqual([g.abierto, g.definitiva, g.asignacion["M-MAN-G"], g.asignacion["L-MAN-G"]], [false, true, "C,E", "B"]);
+  assert.equal(s.post({ accion: "decidir", casilla: "M-MAN-G", ganador: "B" }).error, "Semana cerrada", "tras Final no se edita");
+  assert.equal(s.hojas.Control.getRange("B2").getValue(), false, "Final cierra el plazo en la Hoja");
   s.control("1", true, "tigre");
   assert.equal(s.get("").definitiva, false, "la semana siguiente empieza sin cerrar");
 });
@@ -359,4 +360,18 @@ test("prioridades por ciclo (guía para Balú)", () => {
   assert.ok(R.rango("TAR", "LFX") < R.rango("TAR", "TRAINING"));
   assert.ok(R.rango("FIN", "SUPPORT") < R.rango("FIN", "LFX"));
   assert.equal(R.rango("FIN", "LFX"), R.rango("FIN", "MOUT"), "final de mañana: el resto empata");
+});
+
+test("guardar dos unidades en una casilla de una Hoja con el desplegable antiguo (estricto)", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.editar("Control", 2, 2, false);
+  const h = s.hojas.Asignación;
+  // Desplegable como lo dejaba la versión anterior: solo valores de la lista
+  for (let f = 4; f <= h.getLastRow(); f++) h.getRange(f, 8).setDataValidation({ lista: ["B", "C", "E", "CSS", "Libre"], permitir: false });
+  assert.throws(() => h.getRange(4, 8).setValue("B,CSS"), /validation/, "el simulador rechaza como Google");
+  const r = s.post({ accion: "decidir", cambios: [{ casilla: "L-MAN-G", ganador: "B,CSS" }] });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.asignacion["L-MAN-G"], "B,CSS");
 });

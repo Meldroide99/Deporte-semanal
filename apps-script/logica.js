@@ -309,7 +309,7 @@ function doPost(e) {
     try { p = JSON.parse(e.postData.contents); } catch (x) { return respuesta_({ ok: false, error: "Datos ilegibles" }); }
     const ctl = leerControl_();
     if (!ctl.semana) return respuesta_({ ok: false, error: "Semana sin fijar" });
-    if (p.accion === "decidir") return respuesta_(decidir_(p, ctl));
+    if (p.accion === "decidir") { try { return respuesta_(decidir_(p, ctl)); } catch (x) { return respuesta_({ ok: false, error: "La Hoja no lo aceptó: " + x.message }); } }
     if (p.accion === "clave") return respuesta_(comprobarClave_(p, ctl));
     if (p.accion === "finalizar") return respuesta_(finalizar_(p, ctl));
     if (!ctl.abierto) return respuesta_({ ok: false, error: "Plazo cerrado" });
@@ -362,6 +362,8 @@ function nombre_(clave) { return String(clave || "").replace(/^GT-/, ""); }
 function deNombre_(n) { n = String(n || "").trim(); return !n || n === LIBRE_ || n === "CAB" || n === "ART" ? n : "GT-" + n; }
 const LIBRE_ = "Libre"; // decisión de Balú: dejar la casilla en uso libre
 const OPCIONES_ = () => REGLAS.UNIDADES_EDITAR.concat(LIBRE_);
+/** Desplegable de «Decisión de Balú». Admite otros valores: varias unidades se guardan como «B,CSS». */
+function reglaDecision_() { return SpreadsheetApp.newDataValidation().requireValueInList(OPCIONES_(), true).setAllowInvalid(true).build(); }
 /** Decisión de Balú normalizada: "Libre", "B" o varias unidades "B,CSS". Si no vale, "". */
 function decValida_(texto) {
   const t = String(texto || "").trim();
@@ -453,7 +455,7 @@ function asignarAhora() {
   }
   h.getRange(4, 1, filas.length, CAB_ASIGNACION.length).setValues(filas).setBackgrounds(fondos);
   listas.forEach((l, i) => {
-    if (l.length) h.getRange(4 + i, COL_DECISION).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(l, true).setAllowInvalid(true).build());
+    if (l.length) h.getRange(4 + i, COL_DECISION).setDataValidation(reglaDecision_());
   });
   escribirConteo_();
   escribirRejilla_();
@@ -608,8 +610,8 @@ function leerPedidas_(semana) {
  * Balú puede cambiar cualquier casilla, también las fijas: dar, quitar o mover una ficha (dos cambios).
  */
 function decidir_(p, ctl) {
-  const okClave = comprobarClave_(p, ctl);
-  if (!okClave.ok) return okClave;
+  // Editar está abierto a todos (Balú, 19-12-2026). Solo «Final» pide la contraseña. Tras «Final», no se edita.
+  if (ctl.definitiva) return { ok: false, error: "Semana cerrada" };
   const cambios = Array.isArray(p.cambios) ? p.cambios : [{ casilla: p.casilla, ganador: p.ganador }];
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
   const filas = filasAsignacion_(ctl.semana);
@@ -627,6 +629,8 @@ function decidir_(p, ctl) {
     c.ganador = decValida_(c.ganador);
   }
   for (const c of cambios) {
+    // Hojas creadas antes tienen un desplegable que rechaza «B,CSS»: se cambia por uno que lo admite
+    h.getRange(pos[c.casilla], COL_DECISION).setDataValidation(reglaDecision_());
     h.getRange(pos[c.casilla], COL_DECISION).setValue(c.ganador);
     h.getRange(pos[c.casilla], 1, 1, CAB_ASIGNACION.length).setBackground(c.ganador ? "#e3f1e6" : "#ffffff");
   }

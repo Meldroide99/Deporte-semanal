@@ -11,7 +11,7 @@ function a1(ref) {
 }
 
 class Hoja {
-  constructor(nombre) { this.nombre = nombre; this.celdas = []; }
+  constructor(nombre) { this.nombre = nombre; this.celdas = []; this.reglas = {}; }
   _get(f, c) { return (this.celdas[f - 1] || [])[c - 1] ?? ""; }
   _set(f, c, v) { while (this.celdas.length < f) this.celdas.push([]); this.celdas[f - 1][c - 1] = v; }
   getLastRow() { let n = this.celdas.length; while (n > 0 && this.celdas[n - 1].every((v) => v === "" || v == null)) n--; return n; }
@@ -22,8 +22,14 @@ class Hoja {
       getValue: () => h._get(f, c),
       getDisplayValue: () => String(h._get(f, c) ?? ""),
       setValues: (v) => { v.forEach((fila, i) => fila.forEach((x, j) => h._set(f + i, c + j, x))); return rng; },
-      setValue: (x) => { h._set(f, c, x); return rng; },
-      insertCheckboxes: () => rng, setBackgrounds: () => rng, setDataValidation: () => rng,
+      setValue: (x) => {
+        // Como Google: una regla de validación que no admite otros valores rechaza el valor y lanza un error
+        const r = h.reglas[f + "," + c];
+        if (r && !r.permitir && x !== "" && r.lista.indexOf(String(x)) < 0) throw new Error("The data you entered in cell violates the data validation rules set on this cell.");
+        h._set(f, c, x); return rng;
+      },
+      insertCheckboxes: () => rng, setBackgrounds: () => rng,
+      setDataValidation: (regla) => { for (let i = 0; i < nf; i++) for (let j = 0; j < nc; j++) { if (regla) h.reglas[(f + i) + "," + (c + j)] = regla; else delete h.reglas[(f + i) + "," + (c + j)]; } return rng; },
       getSheet: () => h, getA1Notation: () => (c === 2 && f === 2 ? "B2" : "?"), getColumn: () => c, setFontWeight: () => rng, setBackground: () => rng, setFontColor: () => rng,
     };
     const px = new Proxy(rng, { get: (o, k) => (k in o ? (...a) => { const r = o[k](...a); return r === rng ? px : r; } : () => px) });
@@ -47,7 +53,7 @@ export function crearServidor(ruta, extra = {}) {
     SpreadsheetApp: {
       getActive: () => libro,
       BorderStyle: { SOLID: 1, SOLID_THICK: 2 },
-      newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }),
+      newDataValidation: () => ({ lista: [], permitir: false, requireValueInList(l) { this.lista = l.slice(); return this; }, setAllowInvalid(v) { this.permitir = !!v; return this; }, build() { return { lista: this.lista, permitir: this.permitir }; } }),
     },
     ContentService: {
       MimeType: { JSON: "json" },
