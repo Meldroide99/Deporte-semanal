@@ -388,3 +388,20 @@ img.bandera, img.escudo { -webkit-user-drag: none; user-select: none; }
 .b-prioridad { color: var(--acento); font-weight: 650; }
 @media (max-width: 420px) { .prioridades .pr-fila { grid-template-columns: 1fr; gap: 0; } .prioridades .pr-horas { display: none; } }
 @media print { .prioridades { display: none !important; } }
+
+/* Registro de cambios, a la izquierda de la tabla y en pequeño */
+.asig-con { display: flex; flex-direction: column; gap: 8px; }
+.registro { font-size: 10px; line-height: 1.3; color: var(--texto-2); border: 1px solid var(--borde); border-radius: 10px; padding: 4px 8px; background: rgba(var(--vidrio-rgb), .35); }
+.registro summary { cursor: pointer; font-weight: 650; color: var(--texto); font-size: 11px; }
+.registro ol { list-style: none; margin: 4px 0 0; padding: 0; max-height: 260px; overflow: auto; }
+.registro li { padding: 3px 0; border-top: 1px solid color-mix(in srgb, var(--borde) 60%, transparent); display: flex; flex-direction: column; }
+.registro .rg-cuando { color: var(--acento); font-weight: 600; }
+.registro .rg-que { color: var(--texto); }
+.registro .rg-final { color: #7fd19a; font-weight: 650; }
+@media (min-width: 900px) {
+  .asig-con { flex-direction: row; align-items: flex-start; }
+  .asig-con .registro { flex: 0 0 170px; position: sticky; top: 80px; }
+  .registro ol { max-height: 70vh; }
+  .asig-con > .rejilla { flex: 1; min-width: 0; }
+}
+@media print { .registro { display: none !important; } }

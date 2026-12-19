@@ -83,7 +83,8 @@ function doGet(e) {
   const decidibles = asignacion ? leerDecidibles_(ctl.semana) : null;
   const pedidas = asignacion ? leerPedidas_(ctl.semana) : null;
   const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
+  const registro = asignacion ? leerRegistro_(ctl.semana) : [];
+  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, registro, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -414,6 +415,8 @@ function decidir_(p, ctl) {
     if (c.ganador !== "" && !decValida_(c.ganador)) return { ok: false, error: "Compañía no válida" };
     c.ganador = decValida_(c.ganador);
   }
+  const autor = String(p.autor || "").trim().slice(0, 40) || "Sin nombre";
+  SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, autor, "Editar", "", cambios.map((c) => c.casilla + " → " + (c.ganador || "automático")).join("; ")]);
   for (const c of cambios) {
     // Hojas creadas antes tienen un desplegable que rechaza «B,CSS»: se cambia por uno que lo admite
     h.getRange(pos[c.casilla], COL_DECISION).setDataValidation(reglaDecision_());
@@ -421,7 +424,19 @@ function decidir_(p, ctl) {
     h.getRange(pos[c.casilla], 1, 1, CAB_ASIGNACION.length).setBackground(c.ganador ? "#e3f1e6" : "#ffffff");
   }
   escribirConteo_(); escribirRejilla_(); archivar_();
-  return { ok: true, semana: ctl.semana, abierto: ctl.abierto, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
+  return { ok: true, semana: ctl.semana, abierto: ctl.abierto, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_(), registro: leerRegistro_(ctl.semana) };
+}
+
+/** Últimos cambios de la semana hechos desde la web (Editar y Final), del más reciente al más antiguo. */
+function leerRegistro_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL);
+  if (!h || h.getLastRow() < 2) return [];
+  const res = [];
+  for (const f of h.getRange(2, 1, h.getLastRow() - 1, CAB_HISTORIAL.length).getValues()) {
+    if (String(f[1]) !== semana || (f[3] !== "Editar" && f[3] !== "Final")) continue;
+    res.push({ t: f[0] instanceof Date ? f[0].toISOString() : String(f[0]), quien: String(f[2]), accion: String(f[3]), detalle: String(f[5] || "") });
+  }
+  return res.reverse().slice(0, 40);
 }
 
 /** Botón «Final» de la web: cierra el plazo, asigna (conserva las decisiones de Balú) y marca la semana como definitiva. */
@@ -433,7 +448,8 @@ function finalizar_(p, ctl) {
   c.getRange("A4").setValue("Semana definitiva").setFontWeight("bold");
   c.getRange("B4").setValue(ctl.semana);
   asignarAhora();
-  return { ok: true, semana: ctl.semana, abierto: false, definitiva: true, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
+  SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, String(p.autor || "").trim().slice(0, 40) || "Balú", "Final", "", ""]);
+  return { ok: true, semana: ctl.semana, abierto: false, definitiva: true, registro: leerRegistro_(ctl.semana), asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
 }
 
 /* ---------- Resetear la semana actual ---------- */

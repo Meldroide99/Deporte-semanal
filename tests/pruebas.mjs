@@ -375,3 +375,17 @@ test("guardar dos unidades en una casilla de una Hoja con el desplegable antiguo
   assert.ok(r.ok, r.error);
   assert.equal(r.asignacion["L-MAN-G"], "B,CSS");
 });
+
+test("registro: quién cambió qué, del más reciente al más antiguo", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.editar("Control", 2, 2, false);
+  s.post({ accion: "decidir", autor: "Tte. Pérez (B)", cambios: [{ casilla: "L-MAN-G", ganador: "B,CSS" }] });
+  const r = s.post({ accion: "decidir", cambios: [{ casilla: "M-MAN-G", ganador: "Libre" }, { casilla: "M-MAN-C", ganador: "E" }] });
+  assert.deepEqual(r.registro.map((x) => [x.quien, x.detalle]), [["Sin nombre", "M-MAN-G → Libre; M-MAN-C → E"], ["Tte. Pérez (B)", "L-MAN-G → B,CSS"]]);
+  s.post({ accion: "finalizar", claveBalu: "tigre", autor: "Balú" });
+  const g = s.get("");
+  assert.equal(g.registro[0].accion, "Final");
+  assert.equal(g.registro.length, 3);
+});

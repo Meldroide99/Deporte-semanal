@@ -176,6 +176,8 @@ try {
   // 6. Balú decide el empate y da una casilla libre a quien no tenía instalación
   assert.equal(await lunes.locator('[data-id="L-MAN-G"]').isDisabled(), true, "sin «Editar» no se toca nada");
   await p.click("#editar");
+  await p.fill("#autor", "Cte. Prueba"); // una sola vez: quién edita
+  await p.getByRole("button", { name: "Entrar" }).click();
   await p.locator("#asig.editando").waitFor(); // editar no pide contraseña
   assert.equal(await p.locator("#editar").textContent(), "Salir");
   assert.equal(await p.locator("#bandeja #final").count(), 0, "Final no está en la bandeja");
@@ -321,7 +323,7 @@ try {
   // 6d. Hoja lenta: una respuesta vieja que llega mientras Balú edita no borra lo editado
   {
     const q = await pagina("semana");
-    await q.evaluate(() => { localStorage.setItem("deporte-unidad", JSON.stringify({ unidad: "GT", cia: "B", ciclo: "TRAINING" })); localStorage.setItem("deporte-clave-balu", "tigre"); });
+    await q.evaluate(() => { localStorage.setItem("deporte-unidad", JSON.stringify({ unidad: "GT", cia: "B", ciclo: "TRAINING" })); localStorage.setItem("deporte-autor", "Cte. Prueba"); });
     retraso = 2500;
     await q.reload();
     await q.locator("#editar:not([hidden])").waitFor();
@@ -348,7 +350,7 @@ try {
   assert.equal(gs.get("").asignacion["S-FIN-G"], "EMPATE");
   {
     const q = await pagina("semana");
-    await q.evaluate(() => localStorage.setItem("deporte-clave-balu", "tigre"));
+    await q.evaluate(() => localStorage.setItem("deporte-autor", "Cte. Prueba"));
     await q.locator("#editar:not([hidden])").waitFor();
     await q.click("#editar");
     const emp = q.locator('#asig [data-id="S-FIN-G"]');
@@ -360,7 +362,6 @@ try {
     assert.equal(await emp.locator(".mas").count(), 0, "sin «+» encima de las banderas del empate");
     assert.deepEqual(await emp.locator(".mini .ciclo").allTextContents(), ["MOUT", "LFX"], "cada candidata con su ciclo");
     const bb = await emp.boundingBox();
-    await q.screenshot({ path: "/tmp/empate.png", clip: { x: Math.max(0, bb.x - 200), y: bb.y - 60, width: 390 - Math.max(0, bb.x - 200), height: 160 } });
     await emp.click();
     assert.equal(await q.locator("#bocadillo .chip.pidio").count(), 2, "el menú marca a las dos que la pidieron");
     assert.match(await q.locator("#bocadillo .b-prioridad").textContent(), /^Misma prioridad \((C, E|E, C)\): decides tú$/, "final de mañana: solo Support va primero; LFX y MOUT empatan");
@@ -372,7 +373,7 @@ try {
   }
   {
     const q = await pagina("semana");
-    await q.evaluate(() => localStorage.setItem("deporte-clave-balu", "tigre"));
+    await q.evaluate(() => localStorage.setItem("deporte-autor", "Cte. Prueba"));
     await q.locator("#editar:not([hidden])").waitFor();
     await q.click("#editar");
     await q.locator("#asig.editando").waitFor();
@@ -405,6 +406,12 @@ try {
     const g = gs.get("");
     assert.deepEqual([g.definitiva, g.abierto, g.asignacion["J-MAN-N"]], [true, false, "CSS"], "Final guarda lo pendiente y cierra");
     assert.ok(await q.locator("#editar").isHidden() && await q.locator("#final").isHidden(), "tras Final no se edita");
+    await q.locator("#registro:not([hidden])").waitFor();
+    assert.match(await q.locator("#registro summary").textContent(), /^Cambios \(\d+\)$/);
+    assert.equal(await q.locator("#registro-lista li").first().locator(".rg-que").textContent(), "Cerró la semana");
+    assert.match(await q.locator("#registro-lista").textContent(), /Cte\. Prueba/);
+    await q.setViewportSize({ width: 1280, height: 900 });
+    await q.waitForTimeout(400); await q.screenshot({ path: "/tmp/registro-ancho.png", timeout: 8000 }).catch(() => {});
     await q.close();
   }
   ok("Guardar con contador, borrador que sobrevive a recargar y Final que cierra la semana");

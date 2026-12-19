@@ -5,7 +5,7 @@
   const URL_API = (window.API_URL || "").trim();
   const PRUEBA = !URL_API;
 
-  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, pincel: "", ediciones: 0, borrador: {}, guardando: false, definitiva: false, tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
+  const est = { unidad: "", cia: "", ciclo: "", sel: [], guardada: null, asignacion: null, semanas: [], vista: null, decidibles: null, pedidas: null, editar: false, moviendo: null, pincel: "", ediciones: 0, registro: [], borrador: {}, guardando: false, definitiva: false, tocado: false, turno: 0, semana: "", abierto: false, ocupado: false };
 
   /* ---------- Comunicación ---------- */
   const almacen = {
@@ -220,7 +220,7 @@
     $("asig").hidden = !vista;
     $("editar").hidden = true;
     $("final").hidden = true;
-    if (!vista) pintarBandeja(false);
+    if (!vista) { pintarBandeja(false); pintarRegistro(false); }
     document.querySelector("#bloque-asig .leyenda").hidden = !vista;
     $("bloque-asig").querySelector(".imprimir:not(#editar)").hidden = !vista;
     if (!vista) return;
@@ -308,6 +308,7 @@
     $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
     $("editar").textContent = est.editar ? "Salir" : "Editar";
     pintarBandeja(est.editar && !!vista.actual);
+    pintarRegistro(!!vista.actual);
     const g = rejilla(fechas, pinta, null, pie, true);
     g.id = "asig";
     g.classList.toggle("editando", est.editar);
@@ -394,6 +395,7 @@
     if (!ev.target.isConnected) return; // el bocadillo se redibujó con el clic (marcar varias unidades)
     if (!b.hidden && !b.contains(ev.target) && !ev.target.closest(".decidible")) cerrarBocadillo();
   });
+  const AUTOR = "deporte-autor";
   function entrarEdicion() { est.editar = true; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); }
   $("editar").onclick = (ev) => {
     ev.stopPropagation();
@@ -401,7 +403,21 @@
       if (sinGuardar()) { guardar().then((ok) => { if (ok) { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); } }); return; }
       est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintarAsignacion(); return;
     }
-    entrarEdicion();
+    if (localStorage.getItem(AUTOR)) { entrarEdicion(); return; }
+    // Una sola vez: quién edita, para el registro de cambios
+    const f = el("form", "b-entrar");
+    const i = el("input", "b-clave"); i.id = "autor"; i.placeholder = "Tu nombre o unidad"; i.autocomplete = "name"; i.maxLength = 40;
+    const ok = el("button", "boton", "Entrar"); ok.type = "submit";
+    f.append(i, ok);
+    f.onsubmit = (e2) => {
+      e2.preventDefault();
+      const n = i.value.trim();
+      if (!n) { i.focus(); return; }
+      localStorage.setItem(AUTOR, n);
+      entrarEdicion();
+    };
+    mostrarBocadillo($("editar"), [el("div", "b-titulo", "¿Quién edita?"), el("div", "b-nota", "Sale en el registro de cambios."), f]);
+    setTimeout(() => i.focus(), 50);
   };
 
   /* ---------- Edición directa: arrastrar, quitar (×), añadir desde la bandeja ---------- */
@@ -428,6 +444,28 @@
   const claveA = (id) => (/-SIN$/.test(id) ? "SIN-" + id.split("-")[0] : id);
   function valorCasilla(a, c) {
     if (c && c.sin) return (a && a["SIN-" + c.dia]) || ""; return a && c.id in a ? a[c.id] || "" : c.fija || ""; }
+
+  /** Registro pequeño de cambios (quién y qué), a la izquierda de la tabla. */
+  function pintarRegistro(ver) {
+    const d = $("registro");
+    const lista = ver ? est.registro || [] : [];
+    d.hidden = !lista.length;
+    if (!lista.length) return;
+    if (!d.dataset.iniciado) { d.open = matchMedia("(min-width: 900px)").matches; d.dataset.iniciado = "1"; }
+    d.querySelector("summary").textContent = "Cambios (" + lista.length + ")";
+    const corto = (id) => { const [dd, v, ins] = id.split("-"); return v === "SIN" ? dd + " · Sin inst." : dd + " · " + (R.VENTANAS.find((x) => x.id === v) || { nombre: v }).nombre + " · " + (R.INST_LARGO[ins] || ins); };
+    const hora = (t) => { const f = new Date(t); return isNaN(f) ? "" : ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"][f.getDay()] + " " + String(f.getHours()).padStart(2, "0") + ":" + String(f.getMinutes()).padStart(2, "0"); };
+    $("registro-lista").replaceChildren(...lista.map((x) => {
+      const li = el("li");
+      li.append(el("span", "rg-cuando", hora(x.t) + " · " + x.quien));
+      if (x.accion === "Final") li.append(el("span", "rg-que rg-final", "Cerró la semana"));
+      else for (const parte of x.detalle.split("; ").filter(Boolean)) {
+        const [id, val] = parte.split(" → ");
+        li.append(el("span", "rg-que", corto(id) + " → " + (val === "Libre" ? "libre" : (val || "").replace(/,/g, ", "))));
+      }
+      return li;
+    }));
+  }
 
   /** Chuleta de prioridades por ventana, bajo la bandeja, para decidir de un vistazo. */
   function pintarPrioridades(ver) {
@@ -587,7 +625,7 @@
     est.guardando = true; pintarBandeja(est.editar);
     const marca = est.ediciones;
     try {
-      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", cambios: lista }) }).then((x) => x.json());
+      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", autor: localStorage.getItem(AUTOR) || "", cambios: lista }) }).then((x) => x.json());
       if (!r.ok) {
         avisar("No guardado: " + (r.error || "error"));
         return false;
@@ -595,6 +633,7 @@
       for (const c of lista) if (est.borrador[c.casilla] === c.ganador) delete est.borrador[c.casilla]; // lo cambiado mientras se guardaba sigue pendiente
       escribirBorrador();
       est.decidibles = r.decidibles || est.decidibles; est.pedidas = r.pedidas || est.pedidas; est.semanas = r.semanas || est.semanas;
+      est.registro = r.registro || est.registro;
       if (r.asignacion && marca === est.ediciones) est.asignacion = r.asignacion;
       avisar("Guardado");
       return true;
@@ -616,9 +655,9 @@
         const c = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "clave", claveBalu: clave.value.trim() }) }).then((x) => x.json());
         if (!c.ok) { avisar(c.error === "Clave incorrecta" ? "Contraseña incorrecta" : c.error || "No se pudo comprobar"); clave.select(); ok.disabled = false; return; }
         if (!(await guardar())) { ok.disabled = false; return; }
-        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "finalizar", claveBalu: clave.value.trim() }) }).then((x) => x.json());
+        const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "finalizar", claveBalu: clave.value.trim(), autor: localStorage.getItem(AUTOR) || "Balú" }) }).then((x) => x.json());
         if (!r.ok) { avisar("No cerrada: " + (r.error || "error")); ok.disabled = false; return; }
-        est.abierto = !!r.abierto; est.definitiva = !!r.definitiva;
+        est.abierto = !!r.abierto; est.definitiva = !!r.definitiva; est.registro = r.registro || est.registro;
         est.asignacion = r.asignacion; superponerBorrador(); est.semanas = r.semanas || est.semanas;
         est.editar = false; est.pincel = ""; cerrarBocadillo(); pintar();
         avisar("Semana definitiva");
@@ -703,6 +742,7 @@
     est.semana = r.semana || "";
     est.abierto = !!r.abierto && !!r.semana;
     est.definitiva = !!r.definitiva;
+    est.registro = r.registro || [];
     // No pisar cambios de Balú hechos mientras llegaba esta respuesta; lo no guardado se pone encima
     if (r._marca === undefined || r._marca === est.ediciones) { est.asignacion = r.asignacion || null; superponerBorrador(); }
     est.semanas = r.semanas || [];
