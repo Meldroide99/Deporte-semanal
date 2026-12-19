@@ -342,6 +342,8 @@
     const nodos = [el("div", "b-titulo", nombreCasilla(casilla))];
     const pedida = (est.pedidas && est.pedidas[casilla]) || "";
     if (pedida || candidatos.length) nodos.push(el("div", "b-nota", pedida ? "Pedida por " + pedida : "Sin instalación: " + candidatos.join(", ")));
+    const toca = quienToca(casilla, pedida ? pedida.split(/,\s*/) : candidatos);
+    if (toca) nodos.push(el("div", "b-nota b-prioridad", toca));
     const fila = el("div", "b-opciones");
     const us = unidades(actual);
     const ocupada = us.length === 1 ? us[0] : "";
@@ -446,7 +448,39 @@
   function valorCasilla(a, c) {
     if (c && c.sin) return (a && a["SIN-" + c.dia]) || ""; return a && c.id in a ? a[c.id] || "" : c.fija || ""; }
 
+  /** Chuleta de prioridades por ventana, bajo la bandeja, para decidir de un vistazo. */
+  function pintarPrioridades(ver) {
+    const p = $("prioridades");
+    p.hidden = !ver;
+    if (!ver || p.childElementCount) return;
+    const fila = (nombre, horas, orden) => {
+      const f = el("div", "pr-fila");
+      f.append(el("b", "", nombre), el("span", "pr-horas", horas));
+      const o = el("span", "pr-orden");
+      orden.forEach((x, i) => { if (i) o.append(el("i", "", "›")); o.append(el("span", i === 0 ? "pr-1" : "", x)); });
+      f.append(o);
+      return f;
+    };
+    p.replaceChildren(el("div", "pr-titulo", "Prioridades por ciclo"),
+      ...R.VENTANAS.map((v) => fila(v.nombre, v.horas, v.id === "FIN" ? ["Support", "resto igual"] : R.PRIORIDAD[v.id].map((c) => R.CICLOS_LARGO[c]))),
+      el("div", "pr-nota", "Mismo ciclo: decides tú. Sin instalación: puedes darle una casilla libre ese día."));
+  }
+
+  /** Para el menú de una casilla: a quién le toca por ciclo entre las que la pidieron. */
+  function quienToca(casilla, cias) {
+    const a = est.asignacion || {};
+    const v = casilla.split("-")[1];
+    const con = cias.map((c) => ({ c, ciclo: a["CICLO-" + c] || "" })).filter((x) => x.ciclo);
+    if (con.length < 2 || !R.PRIORIDAD[v]) return "";
+    con.sort((x, y) => R.rango(v, x.ciclo) - R.rango(v, y.ciclo));
+    const mejor = R.rango(v, con[0].ciclo);
+    const primeros = con.filter((x) => R.rango(v, x.ciclo) === mejor);
+    if (primeros.length > 1) return "Misma prioridad (" + primeros.map((x) => x.c).join(", ") + "): decides tú";
+    return "Prioridad: " + con[0].c + " (" + R.CICLOS_LARGO[con[0].ciclo] + ")";
+  }
+
   function pintarBandeja(ver) {
+    pintarPrioridades(ver);
     const b = $("bandeja");
     b.hidden = !ver;
     if (!ver) { b.replaceChildren(); return; }

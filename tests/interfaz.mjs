@@ -356,12 +356,17 @@ try {
     await q.click("#editar");
     const emp = q.locator('#asig [data-id="S-FIN-G"]');
     await emp.scrollIntoViewIfNeeded();
+    assert.ok(await q.locator("#prioridades").isVisible(), "prioridades bajo la bandeja al editar");
+    assert.match(await q.locator("#prioridades").textContent(), /Mañana.*Training›FTX›MOUT›LFX›Support/);
+    await q.evaluate(() => scrollTo(0, 0));
+    { const bx = await q.locator("#prioridades").boundingBox(); await q.screenshot({ path: "/tmp/prioridades.png", clip: { x: 0, y: bx.y - 150, width: 390, height: bx.height + 170 } }); }
     assert.equal(await emp.locator(".mas").count(), 0, "sin «+» encima de las banderas del empate");
     assert.deepEqual(await emp.locator(".mini .ciclo").allTextContents(), ["MOUT", "LFX"], "cada candidata con su ciclo");
     const bb = await emp.boundingBox();
     await q.screenshot({ path: "/tmp/empate.png", clip: { x: Math.max(0, bb.x - 200), y: bb.y - 60, width: 390 - Math.max(0, bb.x - 200), height: 160 } });
     await emp.click();
     assert.equal(await q.locator("#bocadillo .chip.pidio").count(), 2, "el menú marca a las dos que la pidieron");
+    assert.match(await q.locator("#bocadillo .b-prioridad").textContent(), /^Misma prioridad \((C, E|E, C)\): decides tú$/, "final de mañana: solo Support va primero; LFX y MOUT empatan");
     await q.getByRole("button", { name: "Dar a C", exact: true }).click();
     await cerrarB(q);
     await q.locator('#asig [data-id="S-FIN-G"].gt').waitFor();

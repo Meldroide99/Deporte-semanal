@@ -28,6 +28,11 @@
   const LIMITE_BASE = 3;
   const CICLOS = ["TRAINING", "FTX", "MOUT", "LFX", "SUPPORT"];
   const CICLOS_LARGO = { TRAINING: "Training", FTX: "FTX", MOUT: "MOUT", LFX: "LFX", SUPPORT: "Support" };
+  // Prioridad por ciclo en cada ventana (SPEC deporte semanal). Ya no decide sola: es la guía de Balú al editar.
+  // Final de mañana: Support primero; el resto, igual.
+  const PRIORIDAD = { MAN: ["TRAINING", "FTX", "MOUT", "LFX", "SUPPORT"], FIN: ["SUPPORT"], TAR: ["LFX", "MOUT", "FTX", "TRAINING", "SUPPORT"] };
+  /** Rango de un ciclo en una ventana: menor = más prioridad. Los no listados empatan al final. */
+  const rango = (ventana, ciclo) => { const l = PRIORIDAD[ventana] || []; const i = l.indexOf(ciclo); return i < 0 ? l.length : i; };
 
   const minutos = (h) => { const [a, b] = h.split(":"); return +a * 60 + +b; };
   const limite = (cia) => LIMITE[cia] || LIMITE_BASE;
@@ -199,7 +204,7 @@
     return { dias, mes };
   }
 
-  const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO,
+  const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO, PRIORIDAD, rango,
     minutos, limite, lunesDeSemana, fechasSemana, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;

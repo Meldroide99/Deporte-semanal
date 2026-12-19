@@ -353,3 +353,10 @@ test("Final: cierra el plazo, conserva lo editado y marca la semana como definit
   s.control("1", true, "tigre");
   assert.equal(s.get("").definitiva, false, "la semana siguiente empieza sin cerrar");
 });
+
+test("prioridades por ciclo (guía para Balú)", () => {
+  assert.ok(R.rango("MAN", "TRAINING") < R.rango("MAN", "SUPPORT"));
+  assert.ok(R.rango("TAR", "LFX") < R.rango("TAR", "TRAINING"));
+  assert.ok(R.rango("FIN", "SUPPORT") < R.rango("FIN", "LFX"));
+  assert.equal(R.rango("FIN", "LFX"), R.rango("FIN", "MOUT"), "final de mañana: el resto empata");
+});
