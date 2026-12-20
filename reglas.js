@@ -188,6 +188,23 @@
     return null;
   }
 
+  /** Número de semana ISO de una fecha UTC. */
+  function semanaISO(f) {
+    const d = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate()));
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    const ini = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil(((d - ini) / 86400000 + 1) / 7);
+  }
+
+  /** Semana siguiente, con el mismo formato que escribió Balú: "52" → "53" o "1"; "21-27 dic" → "28-3 ene". Null si no se entiende. */
+  function semanaSiguiente(texto, hoy) {
+    const l = lunesDeSemana(texto, hoy);
+    if (!l) return null;
+    const n = new Date(l.getTime() + 7 * 86400000), dom = new Date(n.getTime() + 6 * 86400000);
+    if (/^\s*(?:s|sem|semana)?\s*\d{1,2}\s*$/i.test(String(texto))) return String(semanaISO(n));
+    return n.getUTCDate() + "-" + dom.getUTCDate() + " " + MESES[dom.getUTCMonth()].slice(0, 3);
+  }
+
   /** {L: 21, M: 22, ...} y título de mes ("Diciembre 2026" o "Diciembre 2026 – Enero 2027"). */
   function fechasSemana(texto, hoy) {
     const l = lunesDeSemana(texto, hoy);
@@ -205,7 +222,7 @@
   }
 
   const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO, PRIORIDAD, rango,
-    minutos, limite, lunesDeSemana, fechasSemana, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
+    minutos, limite, lunesDeSemana, fechasSemana, semanaSiguiente, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -190,6 +190,23 @@
     return null;
   }
 
+  /** Número de semana ISO de una fecha UTC. */
+  function semanaISO(f) {
+    const d = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate()));
+    d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+    const ini = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil(((d - ini) / 86400000 + 1) / 7);
+  }
+
+  /** Semana siguiente, con el mismo formato que escribió Balú: "52" → "53" o "1"; "21-27 dic" → "28-3 ene". Null si no se entiende. */
+  function semanaSiguiente(texto, hoy) {
+    const l = lunesDeSemana(texto, hoy);
+    if (!l) return null;
+    const n = new Date(l.getTime() + 7 * 86400000), dom = new Date(n.getTime() + 6 * 86400000);
+    if (/^\s*(?:s|sem|semana)?\s*\d{1,2}\s*$/i.test(String(texto))) return String(semanaISO(n));
+    return n.getUTCDate() + "-" + dom.getUTCDate() + " " + MESES[dom.getUTCMonth()].slice(0, 3);
+  }
+
   /** {L: 21, M: 22, ...} y título de mes ("Diciembre 2026" o "Diciembre 2026 – Enero 2027"). */
   function fechasSemana(texto, hoy) {
     const l = lunesDeSemana(texto, hoy);
@@ -207,7 +224,7 @@
   }
 
   const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO, PRIORIDAD, rango,
-    minutos, limite, lunesDeSemana, fechasSemana, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
+    minutos, limite, lunesDeSemana, fechasSemana, semanaSiguiente, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -285,6 +302,7 @@ function aPeticion_(fila) {
 
 /** GET ?clave=GT-A → estado del plazo y petición vigente de esa clave. */
 function doGet(e) {
+  asegurarAsignacion_();
   const ctl = leerControl_();
   const clave = (e && e.parameter && e.parameter.clave) || "";
   let peticion = null;
@@ -299,6 +317,25 @@ function doGet(e) {
   const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
   const registro = asignacion ? leerRegistro_(ctl.semana) : [];
   return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, registro, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
+}
+
+/**
+ * Asignación automática (Balú, 20-12-2026): sin «Asignar ahora». Si la pestaña Asignación no es de la semana actual,
+ * o una petición cambió desde el último cálculo (D1 = «recalcular»), se recalcula. Las decisiones de Balú se conservan.
+ */
+function asegurarAsignacion_() {
+  const ctl = leerControl_();
+  if (!ctl.semana || ctl.definitiva) return;
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
+  const al_dia = h && String(h.getRange("B1").getValue()) === ctl.semana && String(h.getRange("D1").getValue()) !== "recalcular";
+  if (al_dia) return;
+  const cerrojo = LockService.getScriptLock();
+  cerrojo.waitLock(20000);
+  try { asignarAhora(); } finally { cerrojo.releaseLock(); }
+}
+function marcarRecalcular_(semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
+  if (h && String(h.getRange("B1").getValue()) === semana) h.getRange("D1").setValue("recalcular");
 }
 
 /** POST (texto JSON) {accion:"guardar"|"borrar", unidad, cia, ciclo, ventanas}. */
@@ -330,6 +367,7 @@ function doPost(e) {
       else hoja.appendRow(valores[0]);
     }
     libro.getSheetByName(HOJA_HISTORIAL).appendRow([ahora, ctl.semana, clave, borrar ? "Borrar" : (fila > 0 ? "Modificar" : "Nueva"), p.ciclo, p.ventanas.join(", ")]);
+    marcarRecalcular_(ctl.semana);
     return respuesta_({ ok: true, semana: ctl.semana, abierto: true, peticion: borrar ? null : { unidad: p.unidad, cia: p.cia, ciclo: p.ciclo, ventanas: p.ventanas, modificada: ahora.toISOString() } });
   } finally {
     cerrojo.releaseLock();
@@ -564,14 +602,16 @@ function archivar_() {
   h.getRange(h.getLastRow() + 1, 1, filas.length, CAB_ARCHIVO.length).setValues(filas);
 }
 
-/** Semanas archivadas, de la más reciente a la más antigua. */
+/** Semanas archivadas, de la más reciente a la más antigua. La semana en curso con el plazo abierto no sale. */
 function semanasArchivadas_() {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ARCHIVO);
   if (!h || h.getLastRow() < 2) return [];
+  const ctl = leerControl_();
+  const enCurso = ctl.abierto && !ctl.definitiva ? ctl.semana : "";
   const vistas = [];
   for (const f of h.getRange(2, 1, h.getLastRow() - 1, 1).getValues()) {
     const s = String(f[0]);
-    if (s && vistas.indexOf(s) < 0) vistas.push(s);
+    if (s && s !== enCurso && vistas.indexOf(s) < 0) vistas.push(s);
   }
   return vistas.reverse();
 }
@@ -661,9 +701,20 @@ function finalizar_(p, ctl) {
   c.getRange("B2").setValue(false);
   c.getRange("A4").setValue("Semana definitiva").setFontWeight("bold");
   c.getRange("B4").setValue(ctl.semana);
-  asignarAhora();
-  SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, String(p.autor || "").trim().slice(0, 40) || "Balú", "Final", "", ""]);
-  return { ok: true, semana: ctl.semana, abierto: false, definitiva: true, registro: leerRegistro_(ctl.semana), asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
+  asignarAhora(); // también la archiva en el Histórico
+  const libro = SpreadsheetApp.getActive();
+  libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, String(p.autor || "").trim().slice(0, 40) || "Balú", "Final", "", ""]);
+  // Sin pedir permiso: abre la semana siguiente con el plazo abierto (Balú, 20-12-2026)
+  const sig = REGLAS.semanaSiguiente(ctl.semana);
+  if (sig) {
+    c.getRange("B1").setNumberFormat("@").setValue(sig);
+    c.getRange("B2").setValue(true);
+    libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), sig, "Automático", "Abrir semana", "", "tras cerrar la " + ctl.semana]);
+    asignarAhora(); // asignación vacía de la semana nueva, lista para recibir peticiones
+    const n = leerControl_();
+    return { ok: true, cerrada: ctl.semana, semana: n.semana, abierto: n.abierto, definitiva: false, registro: leerRegistro_(n.semana), asignacion: leerAsignacion_(n.semana), decidibles: leerDecidibles_(n.semana), pedidas: leerPedidas_(n.semana), semanas: semanasArchivadas_() };
+  }
+  return { ok: true, cerrada: ctl.semana, aviso: "No entiendo la semana «" + ctl.semana + "»: escribe la siguiente en Control!B1", semana: ctl.semana, abierto: false, definitiva: true, registro: leerRegistro_(ctl.semana), asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_() };
 }
 
 /* ---------- Resetear la semana actual ---------- */
@@ -693,6 +744,8 @@ function resetear_(semana) {
   }
   const ctl = libro.getSheetByName(HOJA_CONTROL);
   if (ctl && String(ctl.getRange("B4").getDisplayValue()) === semana) ctl.getRange("B4").setValue("");
+  // La semana en curso vuelve a empezar: plazo abierto
+  if (ctl && String(ctl.getRange("B1").getDisplayValue()) === semana) ctl.getRange("B2").setValue(true);
   libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), semana, "Balú", "Resetear semana", "", borradas + " peticiones borradas"]);
   return borradas;
 }

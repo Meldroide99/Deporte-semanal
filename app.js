@@ -208,7 +208,7 @@
       else if (est.asignacion && est.abierto) $("t-asig").append(" ", el("small", "provisional", "Provisional · plazo abierto"));
       if (est.asignacion && sinGuardar() && !est.editar) $("t-asig").append(" ", el("small", "provisional", "Cambios sin guardar"));
       if (est.asignacion) vista = { semana: est.semana, asignacion: est.asignacion, actual: true };
-      else vacio = !est.cargado ? "" : "Aún no hay asignación de esta semana. Sale al cerrar el plazo o con «Asignar ahora».";
+      else vacio = !est.cargado ? "" : "Aún no hay asignación de esta semana.";
     } else {
       $("t-asig").textContent = "Histórico";
       if (!est.semanas.length) vacio = est.cargado ? "Aún no hay semanas archivadas." : "";
@@ -660,13 +660,15 @@
         if (!(await guardar())) { ok.disabled = false; return; }
         const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "finalizar", claveBalu: clave.value.trim(), autor: localStorage.getItem(AUTOR) || "Balú" }) }).then((x) => x.json());
         if (!r.ok) { avisar("No cerrada: " + (r.error || "error")); ok.disabled = false; return; }
-        est.abierto = !!r.abierto; est.definitiva = !!r.definitiva; est.registro = r.registro || est.registro;
-        est.asignacion = r.asignacion; superponerBorrador(); est.semanas = r.semanas || est.semanas;
+        // Final cierra la semana y el servidor abre la siguiente: se muestra ya la nueva
+        localStorage.removeItem(claveBorrador());
+        est.ediciones++; est.vista = null;
+        aplicar(r);
         est.editar = false; est.pincel = ""; cerrarBocadillo(); pintar();
-        avisar("Semana definitiva");
+        avisar(r.aviso ? "Semana " + r.cerrada + " cerrada. " + r.aviso : r.semana !== r.cerrada ? "Semana " + r.cerrada + " cerrada · abierta la " + r.semana : "Semana definitiva");
       } catch (x) { avisar("Sin conexión"); ok.disabled = false; }
     };
-    mostrarBocadillo(boton, [el("div", "b-titulo", "Cerrar la semana"), el("div", "b-nota", "Guarda los cambios, cierra el plazo en la Hoja y la marca como definitiva. Después ya no se edita."), f]);
+    mostrarBocadillo(boton, [el("div", "b-titulo", "Cerrar la semana"), el("div", "b-nota", "Guarda los cambios, archiva la semana como definitiva y abre la siguiente con el plazo abierto."), f]);
     setTimeout(() => clave.focus(), 50);
   }
   $("final").onclick = (ev) => { ev.stopPropagation(); pedirFinal($("final")); };

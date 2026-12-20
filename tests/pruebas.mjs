@@ -114,9 +114,9 @@ test("servidor: cerrar el plazo asigna; Balú decide en la Hoja; la web lo ve", 
   s.post(G("B", "MOUT", ["L-MAN-G", "M-FIN-G"]));
   s.post(G("C", "LFX", ["L-MAN-G"]));
   s.post(G("E", "FTX", ["L-SIN"]));
-  assert.equal(s.get("").asignacion, null, "sin asignar todavía no hay asignación");
+  assert.equal(s.get("").asignacion["M-FIN-G"], "B", "la asignación se calcula sola con cada petición");
   s.ejecutar("asignarAhora");
-  assert.equal(s.get("").asignacion["M-FIN-G"], "B", "«Asignar ahora» con el plazo abierto ya se ve en la web");
+  assert.equal(s.get("").asignacion["M-FIN-G"], "B", "«Asignar ahora» sigue funcionando");
   s.editar("Control", 2, 2, false);
   let a = s.get("").asignacion;
   assert.equal(a["L-MAN-G"], "EMPATE");
@@ -203,7 +203,7 @@ test("histórico: cada semana cerrada queda en Archivo y se puede consultar", ()
   s.control("53", true);
   const r = s.get("", "51");
   assert.deepEqual(r.semanas, ["52", "51"]);
-  assert.equal(r.asignacion, null, "semana 53 abierta: sin resultado actual");
+  assert.equal(r.asignacion["L-MAN-G"], "", "semana 53 abierta: asignación automática, aún vacía");
   assert.equal(r.historico.asignacion["L-MAN-G"], "B");
   assert.equal(r.historico.asignacion["CICLO-B"], "MOUT");
   assert.equal(s.get("", "52").historico.asignacion["M-FIN-G"], "C");
@@ -221,10 +221,11 @@ test("resetear: borra peticiones, asignación y archivo de la semana; conserva o
   s.editar("Control", 2, 2, false);
   const hist = s.hojas.Historial.getLastRow();
   assert.equal(s.ejecutar("resetear_", "52"), 2);
-  assert.equal(s.get("").asignacion, null);
-  assert.deepEqual(s.get("").semanas, ["51"]);
+  assert.equal(s.get("").asignacion["L-MAN-G"], "", "tras resetear, la asignación vuelve a salir vacía");
+  assert.deepEqual(s.get("").semanas, ["51"], "la 52 vuelve a empezar con el plazo abierto: no sale en el histórico");
   assert.equal(s.filas("Peticiones").length, 1, "la semana 51 sigue");
   assert.equal(s.hojas.Historial.getLastRow(), hist + 1, "historial anota el reseteo");
+  assert.equal(s.get("").abierto, true, "resetear reabre el plazo");
   s.control("52", true);
   assert.ok(s.post(G("E", "FTX", ["L-FIN-C"])).ok, "se puede volver a pedir");
 });
@@ -336,23 +337,38 @@ test("«Sin instalación» es una casilla más: Balú mete y saca unidades", () 
   assert.equal(r.asignacion["SIN-L"], "E", "automático vuelve a lo pedido");
 });
 
-test("Final: cierra el plazo, conserva lo editado y marca la semana como definitiva", () => {
+test("Final: cierra la semana, la archiva y abre la siguiente sin pedir permiso", () => {
   const s = crearServidor(GS);
   s.control("52", true, "tigre");
   s.post(G("B", "MOUT", ["L-MAN-G"]));
-  s.editar("Control", 2, 2, false);
-  s.editar("Control", 2, 2, true);
+  assert.equal(s.get("").asignacion["L-MAN-G"], "B", "asignación automática con el plazo abierto");
   assert.ok(s.post({ accion: "decidir", claveBalu: "tigre", casilla: "M-MAN-G", ganador: "C,E" }).ok);
   assert.equal(s.get("").definitiva, false);
   assert.equal(s.post({ accion: "finalizar", claveBalu: "gato" }).error, "Clave incorrecta");
   const r = s.post({ accion: "finalizar", claveBalu: "tigre" });
   assert.ok(r.ok, r.error);
+  assert.deepEqual([r.cerrada, r.semana, r.abierto, r.definitiva], ["52", "53", true, false], "Final abre la semana 53");
+  const c = s.hojas.Control;
+  assert.equal(String(c.getRange("B4").getDisplayValue()), "52", "la 52 queda definitiva");
+  assert.equal(String(c.getRange("B1").getDisplayValue()), "53");
+  assert.equal(c.getRange("B2").getValue(), true, "plazo abierto para la 53");
+  const viejo = s.get("", "52").historico.asignacion;
+  assert.deepEqual([viejo["M-MAN-G"], viejo["L-MAN-G"]], ["C,E", "B"], "lo editado queda en el archivo");
   const g = s.get("");
-  assert.deepEqual([g.abierto, g.definitiva, g.asignacion["M-MAN-G"], g.asignacion["L-MAN-G"]], [false, true, "C,E", "B"]);
+  assert.deepEqual([g.semana, g.abierto, g.definitiva, g.asignacion["L-MAN-G"]], ["53", true, false, ""]);
+  assert.deepEqual(g.semanas, ["52"]);
+  assert.ok(s.post(G("C", "FTX", ["L-MAN-G"])).ok, "ya se puede pedir la 53");
+  assert.equal(s.get("").asignacion["L-MAN-G"], "C");
+  assert.ok(s.filas("Historial").some((f) => f[3] === "Abrir semana" && String(f[1]) === "53"));
+});
+
+test("Final con una semana que no entiende: cierra y avisa", () => {
+  const s = crearServidor(GS);
+  s.control("semana rara", true, "tigre");
+  const r = s.post({ accion: "finalizar", claveBalu: "tigre" });
+  assert.ok(r.ok, r.error);
+  assert.ok(r.aviso && r.definitiva);
   assert.equal(s.post({ accion: "decidir", casilla: "M-MAN-G", ganador: "B" }).error, "Semana cerrada", "tras Final no se edita");
-  assert.equal(s.hojas.Control.getRange("B2").getValue(), false, "Final cierra el plazo en la Hoja");
-  s.control("1", true, "tigre");
-  assert.equal(s.get("").definitiva, false, "la semana siguiente empieza sin cerrar");
 });
 
 test("prioridades por ciclo (guía para Balú)", () => {
@@ -385,7 +401,8 @@ test("registro: quién cambió qué, del más reciente al más antiguo", () => {
   const r = s.post({ accion: "decidir", cambios: [{ casilla: "M-MAN-G", ganador: "Libre" }, { casilla: "M-MAN-C", ganador: "E" }] });
   assert.deepEqual(r.registro.map((x) => [x.quien, x.detalle]), [["Sin nombre", "M-MAN-G → Libre; M-MAN-C → E"], ["Tte. Pérez (B)", "L-MAN-G → B,CSS"]]);
   s.post({ accion: "finalizar", claveBalu: "tigre", autor: "Balú" });
-  const g = s.get("");
-  assert.equal(g.registro[0].accion, "Final");
-  assert.equal(g.registro.length, 3);
+  const viejo = s.ejecutar("leerRegistro_", "52");
+  assert.equal(viejo[0].accion, "Final");
+  assert.equal(viejo.length, 3);
+  assert.deepEqual(s.get("").registro, [], "la semana nueva empieza sin cambios");
 });

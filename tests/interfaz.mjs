@@ -395,6 +395,12 @@ try {
     await q.click('#asig [data-id="J-MAN-N"]');
     await q.getByRole("button", { name: "Dar a CSS" }).click();
     await cerrarB(q);
+    await q.locator("#registro:not([hidden])").waitFor();
+    assert.match(await q.locator("#registro summary").textContent(), /^Cambios \(\d+\)$/);
+    assert.match(await q.locator("#registro-lista").textContent(), /· B/);
+    await q.setViewportSize({ width: 1280, height: 900 });
+    await q.waitForTimeout(400); await q.screenshot({ path: "/tmp/registro-ancho.png", timeout: 8000 }).catch(() => {});
+    await q.setViewportSize({ width: 390, height: 664 });
     await q.click("#final"); // arriba, junto al título de la semana
     await q.fill("#clave-final", "gato");
     await q.getByRole("button", { name: "Cerrar la semana" }).click();
@@ -402,20 +408,18 @@ try {
     assert.equal(gs.get("").definitiva, false, "sin la contraseña no se cierra");
     await q.fill("#clave-final", "tigre");
     await q.getByRole("button", { name: "Cerrar la semana" }).click();
-    await q.getByText("Semana definitiva").first().waitFor();
-    await q.locator("#t-asig .definitiva").waitFor();
+    await q.getByText("Semana 16-22 dic cerrada · abierta la 23-29 dic").first().waitFor();
+    assert.match(await q.locator("#t-asig").textContent(), /23-29 dic/, "el título muestra la semana nueva");
     const g = gs.get("");
-    assert.deepEqual([g.definitiva, g.abierto, g.asignacion["J-MAN-N"]], [true, false, "CSS"], "Final guarda lo pendiente y cierra");
-    assert.ok(await q.locator("#editar").isHidden() && await q.locator("#final").isHidden(), "tras Final no se edita");
-    await q.locator("#registro:not([hidden])").waitFor();
-    assert.match(await q.locator("#registro summary").textContent(), /^Cambios \(\d+\)$/);
-    assert.equal(await q.locator("#registro-lista li").first().locator(".rg-que").textContent(), "Cerró la semana");
-    assert.match(await q.locator("#registro-lista").textContent(), /· B/);
-    await q.setViewportSize({ width: 1280, height: 900 });
-    await q.waitForTimeout(400); await q.screenshot({ path: "/tmp/registro-ancho.png", timeout: 8000 }).catch(() => {});
+    assert.deepEqual([g.semana, g.abierto, g.definitiva], ["23-29 dic", true, false], "Final abre la semana siguiente sola");
+    const viejo = gs.get("", "16-22 dic").historico.asignacion;
+    assert.equal(viejo["J-MAN-N"], "CSS", "Final guarda lo pendiente y archiva la semana cerrada");
+    assert.equal(gs.ejecutar("leerRegistro_", "16-22 dic")[0].accion, "Final");
+    assert.ok(await q.locator("#editar").isVisible(), "la semana nueva se puede editar");
+    assert.ok(await q.locator("#registro").isHidden(), "la semana nueva empieza sin cambios");
     await q.close();
   }
-  ok("Guardar con contador, borrador que sobrevive a recargar y Final que cierra la semana");
+  ok("Guardar con contador, borrador que sobrevive a recargar y Final que cierra la semana y abre la siguiente");
 
   // 7. Impresión: los 6 días a la vez
   await p.emulateMedia({ media: "print" });
