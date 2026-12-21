@@ -406,3 +406,21 @@ test("registro: quién cambió qué, del más reciente al más antiguo", () => {
   assert.equal(viejo.length, 3);
   assert.deepEqual(s.get("").registro, [], "la semana nueva empieza sin cambios");
 });
+
+test("histórico editable: los cambios de una semana cerrada van al Archivo", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  assert.ok(s.post({ accion: "finalizar", claveBalu: "tigre" }).ok);
+  s.post(G("C", "FTX", ["L-MAN-G"])); // semana 53 en curso
+  const r = s.post({ accion: "decidir", semana: "52", autor: "Balú", cambios: [{ casilla: "L-MAN-G", ganador: "B,CSS" }, { casilla: "M-FIN-G", ganador: "Libre" }, { casilla: "X-SIN", ganador: "E" }] });
+  assert.ok(r.ok, r.error);
+  const a = s.get("", "52").historico.asignacion;
+  assert.deepEqual([a["L-MAN-G"], a["M-FIN-G"], a["SIN-X"]], ["B,CSS", "", "E"], "fija de CAB quitada y «Sin instalación» editada");
+  assert.equal(s.get("").asignacion["L-MAN-G"], "C", "la semana en curso no cambia");
+  assert.equal(s.get("", "52").historico.registro[0].detalle, "L-MAN-G → B,CSS; M-FIN-G → Libre; X-SIN → E");
+  assert.equal(s.post({ accion: "decidir", semana: "52", cambios: [{ casilla: "L-MAN-G", ganador: "ZZ" }] }).error, "Compañía no válida");
+  assert.equal(s.post({ accion: "decidir", semana: "40", cambios: [{ casilla: "L-MAN-G", ganador: "B" }] }).error, "Semana no archivada");
+  s.post({ accion: "decidir", semana: "52", cambios: [{ casilla: "L-MAN-G", ganador: "D" }] });
+  assert.equal(s.get("", "52").historico.asignacion["L-MAN-G"], "D", "se puede volver a cambiar");
+});

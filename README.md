@@ -33,7 +33,7 @@ Al cerrar, la Hoja asigna sola y rellena dos pestañas:
 
 - **Archivo**: el resultado final de cada semana (con tus decisiones). No se borra nunca.
 
-La web muestra la asignación a todos, con un selector para ver semanas pasadas. La asignación se calcula sola con cada petición. El botón **Final** de la web (con tu contraseña) cierra la semana, la archiva y abre la siguiente con el plazo abierto. El menú **Deporte → Asignar ahora** sigue disponible, pero ya no hace falta.
+La web muestra la asignación a todos, con un selector para ver semanas pasadas. La asignación se calcula sola con cada petición. El botón **Final** de la web (con tu contraseña) cierra la semana, la archiva y abre la siguiente con el plazo abierto. Las semanas del histórico también se editan desde la web: el cambio se guarda en la pestaña Archivo. El menú **Deporte → Asignar ahora** sigue disponible, pero ya no hace falta.
 
 ## Archivos
 

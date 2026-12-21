@@ -207,20 +207,21 @@
       if (est.asignacion && est.definitiva) $("t-asig").append(" ", el("small", "definitiva", "Definitiva"));
       else if (est.asignacion && est.abierto) $("t-asig").append(" ", el("small", "provisional", "Provisional · plazo abierto"));
       if (est.asignacion && sinGuardar() && !est.editar) $("t-asig").append(" ", el("small", "provisional", "Cambios sin guardar"));
-      if (est.asignacion) vista = { semana: est.semana, asignacion: est.asignacion, actual: true };
+      if (est.asignacion) vista = { semana: est.semana, asignacion: est.asignacion, actual: true, editable: !est.definitiva, registro: est.registro };
       else vacio = !est.cargado ? "" : "Aún no hay asignación de esta semana.";
     } else {
       $("t-asig").textContent = "Histórico";
+      if (est.vista && sinGuardar() && !est.editar) $("t-asig").append(" ", el("small", "provisional", "Cambios sin guardar"));
       if (!est.semanas.length) vacio = est.cargado ? "Aún no hay semanas archivadas." : "";
       else if (!est.vista) { verSemana(est.semanas[0]); return; }
-      else vista = est.vista;
+      else vista = Object.assign(est.vista, { editable: true });
     }
     $("vacio-asig").hidden = !vacio;
     $("vacio-asig").textContent = vacio;
     $("asig").hidden = !vista;
     $("editar").hidden = true;
     $("final").hidden = true;
-    if (!vista) { pintarBandeja(false); pintarRegistro(false); }
+    if (!vista) { pintarBandeja(false); pintarRegistro(null); }
     document.querySelector("#bloque-asig .leyenda").hidden = !vista;
     $("bloque-asig").querySelector(".imprimir:not(#editar)").hidden = !vista;
     if (!vista) return;
@@ -232,7 +233,7 @@
     const conCiclo = (cia) => { const f = etiquetaUnidad("GT-" + cia); const c = ciclo(cia); if (c) f.append(el("small", "ciclo", c)); return f; };
     const pinta = (b, c) => {
       const r = valorCasilla(a, c);
-      const ed = est.editar && vista.actual;
+      const ed = est.editar && vista.editable;
       b.disabled = !ed;
       if (r === "") {
         if (c.tipo === "LIBRE") { b.classList.add("libre"); if (c.inst === "G") b.append(el("span", "rot", "Libre")); }
@@ -277,7 +278,7 @@
     const pie = (d) => {
       const id = d + "-SIN";
       const lista = unidades(a["SIN-" + d] || "");
-      const ed = est.editar && vista.actual;
+      const ed = est.editar && vista.editable;
       const e = el("button", "celda sin-res");
       e.type = "button"; e.dataset.id = id; e.disabled = !ed;
       for (const c of lista) {
@@ -301,14 +302,14 @@
       }
       return e;
     };
-    const editable = !!vista.actual && !PRUEBA && !est.definitiva;
-    $("final").hidden = !editable;
+    const editable = !!vista.editable && !PRUEBA;
+    $("final").hidden = !editable || !vista.actual;
     $("editar").hidden = !editable;
     if (!editable) { est.editar = false; est.moviendo = null; est.pincel = ""; }
     $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
     $("editar").textContent = est.editar ? "Salir" : "Editar";
-    pintarBandeja(est.editar && !!vista.actual);
-    pintarRegistro(!!vista.actual);
+    pintarBandeja(est.editar && editable);
+    pintarRegistro(editable ? vista.registro : null);
     const g = rejilla(fechas, pinta, null, pie, true);
     g.id = "asig";
     g.classList.toggle("editando", est.editar);
@@ -354,7 +355,7 @@
       const o = chip("", us.includes(cia), () => {
         cambiar([{ casilla, ganador: juntar(alternar1(us, cia)) }], (us.includes(cia) ? "Quitada " : "Añadida ") + cia);
         const nueva = document.querySelector('#asig [data-id="' + casilla + '"]');
-        if (nueva) abrirBocadillo(nueva, casilla, candidatos, valorCasilla(est.asignacion, R.leerId(casilla)));
+        if (nueva) abrirBocadillo(nueva, casilla, candidatos, valorCasilla(asigEd(), R.leerId(casilla)));
       });
       o.classList.add("cia");
       if (candidatos.includes(cia) || pedida.split(/,\s*/).includes(cia)) o.classList.add("pidio");
@@ -431,7 +432,7 @@
   const alternar1 = (us, u) => (us.includes(u) ? us.filter((x) => x !== u) : us.concat(u));
   /** Lleva una unidad de una casilla a otra. En el destino se añade a las que ya hay. origen "" = desde la bandeja. */
   function trasladar(unidad, origen, destino) {
-    const a = est.asignacion || {};
+    const a = asigEd() || {};
     const val = (id) => valorCasilla(a, R.leerId(id));
     const d = unidades(val(destino));
     const cambios = [{ casilla: destino, ganador: juntar(d.includes(unidad) ? d : d.concat(unidad)) }];
@@ -449,9 +450,9 @@
     if (c && c.sin) return (a && a["SIN-" + c.dia]) || ""; return a && c.id in a ? a[c.id] || "" : c.fija || ""; }
 
   /** Registro pequeño de cambios (quién y qué), a la izquierda de la tabla. */
-  function pintarRegistro(ver) {
+  function pintarRegistro(registro) {
     const d = $("registro");
-    const lista = ver ? est.registro || [] : [];
+    const lista = registro || [];
     d.hidden = !lista.length;
     if (!lista.length) return;
     if (!d.dataset.iniciado) { d.open = matchMedia("(min-width: 900px)").matches; d.dataset.iniciado = "1"; }
@@ -490,7 +491,7 @@
 
   /** Para el menú de una casilla: a quién le toca por ciclo entre las que la pidieron. */
   function quienToca(casilla, cias) {
-    const a = est.asignacion || {};
+    const a = asigEd() || {};
     const v = casilla.split("-")[1];
     const con = cias.map((c) => ({ c, ciclo: a["CICLO-" + c] || "" })).filter((x) => x.ciclo);
     if (con.length < 2 || !R.PRIORIDAD[v]) return "";
@@ -588,23 +589,27 @@
 
   /** Aplica los cambios en pantalla al momento y los guarda en la Hoja por orden. Con «Deshacer». */
   /* Los cambios de Balú se quedan en pantalla (borrador) hasta que pulsa Guardar. El borrador sobrevive a recargar. */
-  const claveBorrador = () => "deporte-borrador-" + est.semana;
-  function leerBorrador() { try { return JSON.parse(localStorage.getItem(claveBorrador()) || "{}"); } catch (e) { return {}; } }
+  // Semana que se edita: la actual o la del histórico que se está viendo (Balú, 21-12-2026)
+  const enHist = () => ruta() === "historico" && !!est.vista;
+  const semEd = () => (enHist() ? est.vista.semana : est.semana);
+  const asigEd = () => (enHist() ? est.vista.asignacion || (est.vista.asignacion = {}) : est.asignacion);
+  const claveBorrador = (s) => "deporte-borrador-" + (s || semEd());
+  function leerBorrador(s) { try { return JSON.parse(localStorage.getItem(claveBorrador(s)) || "{}"); } catch (e) { return {}; } }
   function escribirBorrador() {
     if (Object.keys(est.borrador).length) localStorage.setItem(claveBorrador(), JSON.stringify(est.borrador));
     else localStorage.removeItem(claveBorrador());
   }
   /** Pone el borrador encima de lo que dice la Hoja. */
-  function superponerBorrador() {
-    est.borrador = leerBorrador();
-    const a = est.asignacion;
+  function superponerBorrador(a = est.asignacion, s = est.semana) {
+    const b = leerBorrador(s);
+    if (s === semEd()) est.borrador = b;
     if (!a) return;
-    for (const [casilla, g] of Object.entries(est.borrador)) if (g !== "") a[claveA(casilla)] = g === "Libre" ? "" : g;
+    for (const [casilla, g] of Object.entries(b)) if (g !== "") a[claveA(casilla)] = g === "Libre" ? "" : g;
   }
   const sinGuardar = () => Object.keys(est.borrador).length;
 
   function cambiar(cambios, mensaje, sinDeshacer) {
-    const a = est.asignacion || {};
+    const a = asigEd() || {};
     const inversos = cambios.map((x) => {
       const v = valorCasilla(a, R.leerId(x.casilla));
       return { casilla: x.casilla, ganador: v === "" ? "Libre" : v === "EMPATE" ? "" : v, local: v };
@@ -615,7 +620,8 @@
       est.borrador[x.casilla] = x.ganador;
     }
     escribirBorrador();
-    est.asignacion = a; est.moviendo = null; est.ediciones++;
+    if (enHist()) est.vista.asignacion = a; else est.asignacion = a;
+    est.moviendo = null; est.ediciones++;
     cerrarBocadillo(); pintarAsignacion();
     avisar(mensaje, sinDeshacer ? null : () => cambiar(inversos, "Deshecho", true));
   }
@@ -627,14 +633,21 @@
     if (est.guardando) return false;
     est.guardando = true; pintarBandeja(est.editar);
     const marca = est.ediciones;
+    const hist = enHist(), vista = est.vista;
     try {
-      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", autor: localStorage.getItem(AUTOR) || "", cambios: lista }) }).then((x) => x.json());
+      const r = await fetch(URL_API, { method: "POST", body: JSON.stringify({ accion: "decidir", semana: hist ? vista.semana : est.semana, autor: localStorage.getItem(AUTOR) || "", cambios: lista }) }).then((x) => x.json());
       if (!r.ok) {
         avisar("No guardado: " + (r.error || "error"));
         return false;
       }
       for (const c of lista) if (est.borrador[c.casilla] === c.ganador) delete est.borrador[c.casilla]; // lo cambiado mientras se guardaba sigue pendiente
       escribirBorrador();
+      if (hist) {
+        if (r.historico) { vista.registro = r.historico.registro; if (marca === est.ediciones) vista.asignacion = r.historico.asignacion; }
+        est.semanas = r.semanas || est.semanas;
+        avisar("Guardado");
+        return true;
+      }
       est.decidibles = r.decidibles || est.decidibles; est.pedidas = r.pedidas || est.pedidas; est.semanas = r.semanas || est.semanas;
       est.registro = r.registro || est.registro;
       if (r.asignacion && marca === est.ediciones) est.asignacion = r.asignacion;
@@ -676,11 +689,14 @@
 
   async function verSemana(semana) {
     if (!semana || (est.vista && est.vista.semana === semana)) return;
+    if (est.vista && sinGuardar() && !(await guardar())) { pintarSelector(); return; } // no se pierde lo editado
     try {
       const r = await consultar("", semana);
       est.semanas = r.semanas || est.semanas;
       est.vista = r.historico && r.historico.asignacion ? r.historico : { semana, asignacion: {} };
     } catch (e) { avisar("Sin conexión"); return; }
+    est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo();
+    superponerBorrador(est.vista.asignacion, semana);
     pintarAsignacion();
   }
   $("sel-semana").onchange = (ev) => verSemana(ev.target.value);
@@ -735,7 +751,7 @@
     if (r === "peticion") { pintarUnidad(); if (est.unidad) pintarPeticion(); }
     pintarBarra();
   }
-  window.addEventListener("hashchange", () => { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); pintar(); scrollTo(0, 0); });
+  window.addEventListener("hashchange", () => { est.editar = false; est.moviendo = null; est.pincel = ""; cerrarBocadillo(); est.borrador = leerBorrador(); pintar(); scrollTo(0, 0); });
 
   /* ---------- Acciones ---------- */
   function recordar() {

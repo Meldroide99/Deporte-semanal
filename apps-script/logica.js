@@ -314,7 +314,7 @@ function doGet(e) {
   const ver = (e && e.parameter && e.parameter.semana) || "";
   const decidibles = asignacion ? leerDecidibles_(ctl.semana) : null;
   const pedidas = asignacion ? leerPedidas_(ctl.semana) : null;
-  const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver) } : null;
+  const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver), registro: leerRegistro_(ver) } : null;
   const registro = asignacion ? leerRegistro_(ctl.semana) : [];
   return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, registro, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
 }
@@ -651,7 +651,9 @@ function leerPedidas_(semana) {
  * Balú puede cambiar cualquier casilla, también las fijas: dar, quitar o mover una ficha (dos cambios).
  */
 function decidir_(p, ctl) {
-  // Editar está abierto a todos (Balú, 19-12-2026). Solo «Final» pide la contraseña. Tras «Final», no se edita.
+  // Editar está abierto a todos (Balú, 19-12-2026). Solo «Final» pide la contraseña.
+  // Las semanas del histórico también se editan (Balú, 21-12-2026): el cambio va al Archivo.
+  if (p.semana && (String(p.semana) !== ctl.semana || ctl.definitiva)) return editarArchivo_(p, String(p.semana));
   if (ctl.definitiva) return { ok: false, error: "Semana cerrada" };
   const cambios = Array.isArray(p.cambios) ? p.cambios : [{ casilla: p.casilla, ganador: p.ganador }];
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
@@ -679,6 +681,31 @@ function decidir_(p, ctl) {
   }
   escribirConteo_(); escribirRejilla_(); archivar_();
   return { ok: true, semana: ctl.semana, abierto: ctl.abierto, asignacion: leerAsignacion_(ctl.semana), decidibles: leerDecidibles_(ctl.semana), pedidas: leerPedidas_(ctl.semana), semanas: semanasArchivadas_(), registro: leerRegistro_(ctl.semana) };
+}
+
+/** Cambios en una semana ya archivada (histórico). «Libre» vacía la casilla; "" no cambia nada. */
+function editarArchivo_(p, semana) {
+  const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ARCHIVO);
+  if (!h || !leerArchivo_(semana)) return { ok: false, error: "Semana no archivada" };
+  const cambios = (Array.isArray(p.cambios) ? p.cambios : [{ casilla: p.casilla, ganador: p.ganador }]).filter((c) => c.ganador !== "");
+  if (!cambios.length) return { ok: false, error: "Sin cambios" };
+  const valores = {};
+  for (const c of cambios) {
+    const k = REGLAS.leerId(c.casilla);
+    if (!k) return { ok: false, error: "Casilla no válida" };
+    if (c.ganador !== "Libre" && !decValida_(c.ganador)) return { ok: false, error: "Compañía no válida" };
+    valores[k.sin ? "SIN-" + k.dia : c.casilla] = c.ganador === "Libre" ? "" : decValida_(c.ganador);
+  }
+  const fila = {};
+  if (h.getLastRow() >= 2) h.getRange(2, 1, h.getLastRow() - 1, 2).getValues().forEach((f, i) => { if (String(f[0]) === semana) fila[String(f[1])] = i + 2; });
+  const ahora = new Date();
+  for (const clave of Object.keys(valores)) {
+    if (fila[clave]) h.getRange(fila[clave], 3, 1, 2).setValues([[valores[clave], ahora]]);
+    else h.appendRow([semana, clave, valores[clave], ahora]);
+  }
+  const autor = String(p.autor || "").trim().slice(0, 40) || "Sin nombre";
+  SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL).appendRow([ahora, semana, autor, "Editar", "", cambios.map((c) => c.casilla + " → " + c.ganador).join("; ")]);
+  return { ok: true, historico: { semana, asignacion: leerArchivo_(semana), registro: leerRegistro_(semana) }, registro: leerRegistro_(semana), semanas: semanasArchivadas_() };
 }
 
 /** Últimos cambios de la semana hechos desde la web (Editar y Final), del más reciente al más antiguo. */

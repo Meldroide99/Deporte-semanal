@@ -445,6 +445,22 @@ try {
   await p.locator('#asig [data-id="L-MAN-G"] img').waitFor();
   ok("histórico: selector entre semanas");
 
+  // 8b. Histórico editable (Balú, 21-12-2026): sin Final; Salir guarda en el Archivo
+  assert.ok(await p.locator("#final").isHidden(), "en el histórico no hay Final");
+  await p.click("#editar");
+  if (await p.locator("#autor").isVisible().catch(() => false)) { await p.selectOption("#autor", "Balú"); await p.getByRole("button", { name: "Entrar" }).click(); }
+  await p.locator("#asig.editando").waitFor();
+  await p.click('#asig [data-id="V-TAR-G"]');
+  await p.getByRole("button", { name: "Dar a CSS" }).click();
+  await cerrarB(p);
+  await p.click("#editar"); // Salir: guarda
+  await p.getByText("Guardado").first().waitFor();
+  assert.equal(gs.get("", "16-22 dic").historico.asignacion["V-TAR-G"], "CSS", "el cambio va al Archivo de esa semana");
+  assert.notEqual(gs.get("").asignacion["V-TAR-G"], "CSS", "la semana en curso no cambia");
+  await p.locator("#registro:not([hidden])").waitFor();
+  assert.match(await p.locator("#registro-lista").textContent(), /Balú/);
+  ok("histórico editable: el cambio se guarda en esa semana");
+
   // 9. Tema claro y modo prueba
   const ctxClaro = await navegador.newContext({ ...devices["iPhone 13"], colorScheme: "light" });
   const pc = await ctxClaro.newPage();
