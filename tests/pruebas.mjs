@@ -424,3 +424,36 @@ test("histórico editable: los cambios de una semana cerrada van al Archivo", ()
   s.post({ accion: "decidir", semana: "52", cambios: [{ casilla: "L-MAN-G", ganador: "D" }] });
   assert.equal(s.get("", "52").historico.asignacion["L-MAN-G"], "D", "se puede volver a cambiar");
 });
+
+test("la Hoja no se encoge: muchas peticiones y recálculos no rompen Final (filas inmovilizadas)", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  for (let i = 0; i < 40; i++) { s.post(G("B", "MOUT", [i % 2 ? "L-MAN-G" : "M-MAN-G"])); s.get(""); }
+  s.post({ ...G("B", "MOUT", []), accion: "borrar" });
+  for (const n of ["Archivo", "Peticiones"]) assert.ok(s.hojas[n].getMaxRows() >= 900, n + " conserva sus filas");
+  const r = s.post({ accion: "finalizar", claveBalu: "tigre" });
+  assert.ok(r.ok, r.error);
+  assert.equal(r.semana, "53");
+  // Hoja ya encogida por la versión anterior: Archivo con solo la cabecera libre
+  const h = s.hojas.Archivo; h.max = h.getLastRow();
+  s.control("53", true);
+  s.post(G("C", "FTX", ["L-MAN-G"]));
+  assert.ok(s.post({ accion: "finalizar", claveBalu: "tigre" }).ok, "funciona aunque la hoja ya esté encogida");
+  assert.ok(s.post(G("C", "FTX", ["L-MAN-G"])).ok);
+  assert.ok(s.post({ ...G("C", "FTX", []), accion: "borrar" }).ok);
+  assert.equal(s.ejecutar("resetear_", "54"), 0);
+});
+
+test("un Final que se quedó a medias se termina solo en la siguiente visita", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  // Estado que dejó el fallo: B2 desmarcada y B4 = 52, pero B1 sigue en 52
+  s.hojas.Control.getRange("B2").setValue(false);
+  s.hojas.Control.getRange("B4").setValue("52");
+  const g = s.get("");
+  assert.deepEqual([g.semana, g.abierto, g.definitiva], ["53", true, false], "abre la 53 sin pedir nada");
+  assert.equal(s.get("", "52").historico.asignacion["L-MAN-G"], "B", "la 52 queda en el histórico");
+  s.control("semana rara", false); s.hojas.Control.getRange("B4").setValue("semana rara");
+  assert.equal(s.get("").definitiva, true, "si no entiende la semana, no inventa la siguiente");
+});

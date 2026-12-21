@@ -11,15 +11,17 @@ function a1(ref) {
 }
 
 class Hoja {
-  constructor(nombre) { this.nombre = nombre; this.celdas = []; this.reglas = {}; }
+  // Como Google: la hoja nace con 1000 filas; deleteRow la encoge y no deja borrar la última fila no inmovilizada
+  constructor(nombre) { this.nombre = nombre; this.celdas = []; this.reglas = {}; this.max = 1000; this.inmovilizadas = 0; }
   _get(f, c) { return (this.celdas[f - 1] || [])[c - 1] ?? ""; }
-  _set(f, c, v) { while (this.celdas.length < f) this.celdas.push([]); this.celdas[f - 1][c - 1] = v; }
+  _set(f, c, v) { if (f > this.max) throw new Error("Those rows are out of bounds."); while (this.celdas.length < f) this.celdas.push([]); this.celdas[f - 1][c - 1] = v; }
   getLastRow() { let n = this.celdas.length; while (n > 0 && this.celdas[n - 1].every((v) => v === "" || v == null)) n--; return n; }
   getRange(f, c, nf = 1, nc = 1) {
     if (typeof f === "string") [f, c, nf, nc] = a1(f);
     const h = this, rng = {
       getValues: () => Array.from({ length: nf }, (_, i) => Array.from({ length: nc }, (_, j) => h._get(f + i, c + j))),
       getValue: () => h._get(f, c),
+      clearContent: () => { for (let i = 0; i < nf; i++) for (let j = 0; j < nc; j++) if (h.celdas[f + i - 1]) h.celdas[f + i - 1][c + j - 1] = ""; return rng; },
       getDisplayValue: () => String(h._get(f, c) ?? ""),
       setValues: (v) => { v.forEach((fila, i) => fila.forEach((x, j) => h._set(f + i, c + j, x))); return rng; },
       setValue: (x) => {
@@ -35,11 +37,16 @@ class Hoja {
     const px = new Proxy(rng, { get: (o, k) => (k in o ? (...a) => { const r = o[k](...a); return r === rng ? px : r; } : () => px) });
     return px;
   }
-  appendRow(fila) { this.celdas.splice(this.getLastRow(), 0, fila.slice()); }
-  deleteRow(f) { this.celdas.splice(f - 1, 1); }
-  setFrozenRows() {} setColumnWidth() {}
+  appendRow(fila) { const n = this.getLastRow(); if (n + 1 > this.max) this.max = n + 1; this.celdas.splice(n, 0, fila.slice()); }
+  deleteRow(f) {
+    if (this.max - 1 <= this.inmovilizadas) throw new Error("Sorry, it is not possible to delete all non-frozen rows.");
+    this.celdas.splice(f - 1, 1); this.max--;
+  }
+  insertRowsAfter(f, n) { this.max += n; this.celdas.splice(f, 0, ...Array.from({ length: n }, () => [])); }
+  getLastColumn() { return this.celdas.reduce((m, fila) => { let n = fila.length; while (n > 0 && (fila[n - 1] === "" || fila[n - 1] == null)) n--; return Math.max(m, n); }, 0); }
+  setFrozenRows(n) { this.inmovilizadas = n; } setColumnWidth() {}
   getName() { return this.nombre; }
-  setRowHeight() {} setHiddenGridlines() {} getMaxRows() { return 30; } getMaxColumns() { return 26; }
+  setRowHeight() {} setHiddenGridlines() {} getMaxRows() { return this.max; } getMaxColumns() { return 26; }
   clear() { this.celdas = []; }
 }
 

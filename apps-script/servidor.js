@@ -94,7 +94,15 @@ function doGet(e) {
  */
 function asegurarAsignacion_() {
   const ctl = leerControl_();
-  if (!ctl.semana || ctl.definitiva) return;
+  if (!ctl.semana) return;
+  if (ctl.definitiva) {
+    // Semana definitiva que sigue en B1: el Final no llegó a abrir la siguiente (p. ej. el fallo de filas inmovilizadas). Se termina solo.
+    if (!REGLAS.semanaSiguiente(ctl.semana)) return;
+    const cerrojo = LockService.getScriptLock();
+    cerrojo.waitLock(20000);
+    try { const ahora = leerControl_(); if (ahora.definitiva && ahora.semana === ctl.semana) completarFinal_(ahora, "Automático"); } finally { cerrojo.releaseLock(); }
+    return;
+  }
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
   const al_dia = h && String(h.getRange("B1").getValue()) === ctl.semana && String(h.getRange("D1").getValue()) !== "recalcular";
   if (al_dia) return;
@@ -129,7 +137,7 @@ function doPost(e) {
     const ahora = new Date();
     const borrar = p.accion === "borrar" || p.ventanas.length === 0;
     if (borrar) {
-      if (fila > 0) hoja.deleteRow(fila);
+      if (fila > 0) quitarFilas_(hoja, (f, i) => i + 2 === fila);
     } else {
       const valores = [[ctl.semana, clave, p.unidad, p.cia, p.ciclo, p.ventanas.join(", "), ahora]];
       if (fila > 0) hoja.getRange(fila, 1, 1, valores[0].length).setValues(valores);
@@ -365,10 +373,34 @@ function archivar_() {
   const h = libro.getSheetByName(HOJA_ARCHIVO) || libro.insertSheet(HOJA_ARCHIVO);
   h.getRange(1, 1, 1, CAB_ARCHIVO.length).setValues([CAB_ARCHIVO]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
   h.setFrozenRows(1);
-  for (let f = h.getLastRow(); f >= 2; f--) if (String(h.getRange(f, 1).getValue()) === ctl.semana) h.deleteRow(f);
+  quitarFilas_(h, (f) => String(f[0]) === ctl.semana);
   const ahora = new Date();
   const filas = Object.keys(final).map((k) => [ctl.semana, k, final[k], ahora]);
-  h.getRange(h.getLastRow() + 1, 1, filas.length, CAB_ARCHIVO.length).setValues(filas);
+  const desde = h.getLastRow() + 1;
+  asegurarFilas_(h, desde + filas.length - 1);
+  h.getRange(desde, 1, filas.length, CAB_ARCHIVO.length).setValues(filas);
+}
+
+/**
+ * Quita filas de datos (desde la 2) sin borrar filas de la hoja.
+ * deleteRow encoge la hoja; tras muchos recálculos Google se negaba: «no se pueden eliminar todas las filas no inmovilizadas».
+ */
+function quitarFilas_(h, quitar) {
+  const n = h.getLastRow() - 1;
+  if (n < 1) return 0;
+  const nc = h.getLastColumn();
+  const datos = h.getRange(2, 1, n, nc).getValues();
+  const quedan = datos.filter((f, i) => !quitar(f, i));
+  const quitadas = n - quedan.length;
+  if (!quitadas) return 0;
+  h.getRange(2, 1, n, nc).clearContent();
+  if (quedan.length) h.getRange(2, 1, quedan.length, nc).setValues(quedan);
+  return quitadas;
+}
+/** Añade filas al final si la hoja no llega hasta «hasta» (hojas ya encogidas por la versión anterior). */
+function asegurarFilas_(h, hasta) {
+  const m = h.getMaxRows();
+  if (hasta > m) h.insertRowsAfter(m, hasta - m + 50);
 }
 
 /** Semanas archivadas, de la más reciente a la más antigua. La semana en curso con el plazo abierto no sale. */
@@ -497,9 +529,15 @@ function finalizar_(p, ctl) {
   c.getRange("B2").setValue(false);
   c.getRange("A4").setValue("Semana definitiva").setFontWeight("bold");
   c.getRange("B4").setValue(ctl.semana);
+  return completarFinal_(ctl, String(p.autor || "").trim().slice(0, 40) || "Balú");
+}
+
+/** Archiva la semana cerrada y abre la siguiente. También termina un Final que se quedó a medias. */
+function completarFinal_(ctl, autor) {
+  const c = SpreadsheetApp.getActive().getSheetByName(HOJA_CONTROL);
   asignarAhora(); // también la archiva en el Histórico
   const libro = SpreadsheetApp.getActive();
-  libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, String(p.autor || "").trim().slice(0, 40) || "Balú", "Final", "", ""]);
+  libro.getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, autor, "Final", "", ""]);
   // Sin pedir permiso: abre la semana siguiente con el plazo abierto (Balú, 20-12-2026)
   const sig = REGLAS.semanaSiguiente(ctl.semana);
   if (sig) {
@@ -530,9 +568,9 @@ function resetear_(semana) {
   const libro = SpreadsheetApp.getActive();
   const pet = libro.getSheetByName(HOJA_PETICIONES);
   let borradas = 0;
-  for (let f = pet.getLastRow(); f >= 2; f--) if (String(pet.getRange(f, 1).getValue()) === semana) { pet.deleteRow(f); borradas++; }
+  borradas = quitarFilas_(pet, (f) => String(f[0]) === semana);
   const arc = libro.getSheetByName(HOJA_ARCHIVO);
-  if (arc) for (let f = arc.getLastRow(); f >= 2; f--) if (String(arc.getRange(f, 1).getValue()) === semana) arc.deleteRow(f);
+  if (arc) quitarFilas_(arc, (f) => String(f[0]) === semana);
   for (const n of [HOJA_ASIGNACION, HOJA_CONTEO, HOJA_REJILLA]) {
     const h = libro.getSheetByName(n);
     if (h && String(h.getRange("B1").getValue()) === semana) h.clear();
