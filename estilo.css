@@ -405,20 +405,3 @@ img.bandera, img.escudo { -webkit-user-drag: none; user-select: none; }
   .asig-con > .rejilla { flex: 1; min-width: 0; }
 }
 @media print { .registro { display: none !important; } }
-
-/* Escudos (Balú, 22-12-2026): OTAN arriba a la izquierda, MNBG Lauria arriba a la derecha */
-.escudo { display: block; width: auto; object-fit: contain; flex: none; }
-.cabecera .escudo-otan { height: 26px; border-radius: 3px; }
-.cabecera .escudo-mnbg { height: 34px; margin-left: 4px; }
-.cabecera .volver { margin-right: auto; min-width: 0; }
-.escudos { display: flex; justify-content: space-between; align-items: center; }
-.escudos-inicio { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 22px; right: 22px; }
-.escudos-inicio .escudo-otan { height: 40px; border-radius: 4px; }
-.escudos-inicio .escudo-mnbg { height: 64px; }
-.inicio { position: relative; }
-.escudos-pdf { display: none; }
-@media print {
-  .escudos-pdf { display: flex; margin-bottom: 6px; }
-  .escudos-pdf .escudo-otan { height: 34px; }
-  .escudos-pdf .escudo-mnbg { height: 46px; }
-}
