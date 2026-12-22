@@ -21,6 +21,7 @@
     "V-FIN": { C: "CAB" }, "X-FIN": { N: "CAB" }, "S-FIN": { N: "CAB" },
     "L-TAR": { G: "ART" }, "J-TAR": { G: "ART" }, "M-TAR": { C: "ART" },
     "V-TAR": { C: "ART" }, "X-TAR": { N: "ART" },
+    "S-TAR": { N: "ART" }, // Balú, 22-12-2026: ART fija en el Granero el sábado por la tarde
   };
   // Solo piden estas compañías de GT. Límite de casillas por día.
   const CIAS_GT = ["B", "C", "E", "CSS"];
@@ -43,7 +44,7 @@
   function casilla(dia, ventana, inst) {
     const id = dia + "-" + ventana + "-" + inst;
     const fija = (FIJAS[dia + "-" + ventana] || {})[inst] || "";
-    const tipo = dia === "S" && ventana === "TAR" ? "LIBRE" : fija ? "FIJA" : "PEDIBLE";
+    const tipo = fija ? "FIJA" : dia === "S" && ventana === "TAR" ? "LIBRE" : "PEDIBLE";
     return { id, dia, ventana, inst, tipo, fija };
   }
 
@@ -349,12 +350,14 @@ function asegurarAsignacion_() {
     return;
   }
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
-  const al_dia = h && String(h.getRange("B1").getValue()) === ctl.semana && String(h.getRange("D1").getValue()) !== "recalcular";
+  // E1 guarda las fijas con que se calculó: si cambian (p. ej. ART el sábado), se recalcula sola
+  const al_dia = h && String(h.getRange("B1").getValue()) === ctl.semana && String(h.getRange("D1").getValue()) !== "recalcular" && String(h.getRange("E1").getValue()) === firmaFijas_();
   if (al_dia) return;
   const cerrojo = LockService.getScriptLock();
   cerrojo.waitLock(20000);
   try { asignarAhora(); } finally { cerrojo.releaseLock(); }
 }
+function firmaFijas_() { return "fijas " + JSON.stringify(REGLAS.FIJAS); }
 function marcarRecalcular_(semana) {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ASIGNACION);
   if (h && String(h.getRange("B1").getValue()) === semana) h.getRange("D1").setValue("recalcular");
@@ -489,6 +492,7 @@ function asignarAhora() {
   const h = hoja_(HOJA_ASIGNACION);
   h.clear();
   h.getRange("A1:B1").setValues([["Semana", ctl.semana]]);
+  h.getRange("E1").setValue(firmaFijas_());
   h.getRange("A1").setFontWeight("bold");
   h.getRange(3, 1, 1, CAB_ASIGNACION.length).setValues([CAB_ASIGNACION]).setFontWeight("bold").setBackground("#1f3a5f").setFontColor("#ffffff");
   h.setFrozenRows(3);

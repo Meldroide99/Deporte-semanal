@@ -12,11 +12,12 @@ const G = (cia, ciclo, ventanas) => ({ accion: "guardar", unidad: "GT", cia, cic
 const P = (cia, ciclo, ventanas) => ({ clave: "GT-" + cia, unidad: "GT", cia, ciclo, ventanas });
 const fila = (s, casilla) => s.hojas["Asignación"].getRange(4, 1, 60, 8).getValues().findIndex((f) => f[0] === casilla) + 4;
 
-test("casillas: 54 en la semana, 11 fijas, sábado tarde libre, 40 se piden", () => {
+test("casillas: 54 en la semana, 12 fijas (ART el sábado tarde en el Granero), 40 se piden", () => {
   const s = R.semana();
   assert.equal(s.length, 54);
-  assert.equal(s.filter((c) => c.tipo === "FIJA").length, 11);
-  assert.deepEqual(s.filter((c) => c.tipo === "LIBRE").map((c) => c.id), ["S-TAR-G", "S-TAR-C", "S-TAR-N"]);
+  assert.equal(s.filter((c) => c.tipo === "FIJA").length, 12);
+  assert.equal(R.casilla("S", "TAR", "N").fija, "ART");
+  assert.deepEqual(s.filter((c) => c.tipo === "LIBRE").map((c) => c.id), ["S-TAR-G", "S-TAR-C"]);
   assert.equal(s.filter((c) => c.tipo === "PEDIBLE").length, 40);
 });
 
@@ -133,7 +134,8 @@ test("servidor: cerrar el plazo asigna; Balú decide en la Hoja; la web lo ve", 
   const rej = s.hojas.Rejilla.getRange(5, 1, 10, 8).getValues();
   assert.equal(rej[0][2], "C (LFX)", "Rejilla: lunes mañana Gym = C con su ciclo");
   assert.equal(rej[3][2], "CAB", "Rejilla: lunes final de mañana Gym fija");
-  assert.equal(rej[8][7], "Uso libre", "Rejilla: sábado tarde libre");
+  assert.equal(rej[6][7], "Uso libre", "Rejilla: sábado tarde Gym libre");
+  assert.equal(rej[8][7], "ART", "Rejilla: sábado tarde Granero, ART fija");
   assert.equal(rej[9][2], "E", "Rejilla: sin instalación el lunes");
   // Reasignar conserva las decisiones de Balú
   s.editar("Control", 2, 2, false);
@@ -466,4 +468,12 @@ test("caché de lecturas: la segunda visita no lee la Hoja y un cambio la invali
   s.post(G("B", "MOUT", ["L-MAN-G"]));
   assert.equal(s.get("").asignacion["L-MAN-G"], "B", "tras una petición se ve al momento");
   assert.equal(s.get("GT-B").peticion.ciclo, "MOUT");
+});
+
+test("una fija nueva aparece sola en la semana en curso", () => {
+  const s = crearServidor(GS);
+  s.control("53", true);
+  s.get("");
+  s.hojas.Asignación.getRange("E1").setValue("fijas viejas");
+  assert.equal(s.get("").asignacion["S-TAR-N"], "ART");
 });

@@ -19,6 +19,7 @@
     "V-FIN": { C: "CAB" }, "X-FIN": { N: "CAB" }, "S-FIN": { N: "CAB" },
     "L-TAR": { G: "ART" }, "J-TAR": { G: "ART" }, "M-TAR": { C: "ART" },
     "V-TAR": { C: "ART" }, "X-TAR": { N: "ART" },
+    "S-TAR": { N: "ART" }, // Balú, 22-12-2026: ART fija en el Granero el sábado por la tarde
   };
   // Solo piden estas compañías de GT. Límite de casillas por día.
   const CIAS_GT = ["B", "C", "E", "CSS"];
@@ -41,7 +42,7 @@
   function casilla(dia, ventana, inst) {
     const id = dia + "-" + ventana + "-" + inst;
     const fija = (FIJAS[dia + "-" + ventana] || {})[inst] || "";
-    const tipo = dia === "S" && ventana === "TAR" ? "LIBRE" : fija ? "FIJA" : "PEDIBLE";
+    const tipo = fija ? "FIJA" : dia === "S" && ventana === "TAR" ? "LIBRE" : "PEDIBLE";
     return { id, dia, ventana, inst, tipo, fija };
   }
 

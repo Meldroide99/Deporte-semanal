@@ -81,13 +81,13 @@ try {
   await dia(p, "Lunes");
   assert.deepEqual(await p.$$eval("#rejilla .ins", (l) => l.slice(0, 3).map((x) => x.textContent)), ["Gym", "Cardio", "Granero"]);
   assert.equal(await p.locator("#rejilla .celda.pedible").count(), 40, "40 casillas pequeñas seleccionables");
-  assert.equal(await p.locator("#rejilla .celda.libre").count(), 3, "solo el sábado tarde es uso libre");
+  assert.equal(await p.locator("#rejilla .celda.libre").count(), 2, "sábado tarde: Gym y Cardio libres; Granero, ART");
   // Altura proporcional: mañana (2 h) mide 4/3 de la tarde (1,5 h)
   const hMan = await p.locator(v("L-MAN-G")).evaluate((e) => e.getBoundingClientRect().height);
   const hTar = await p.locator(v("L-TAR-C")).evaluate((e) => e.getBoundingClientRect().height);
   assert.ok(Math.abs(hMan / hTar - 4 / 3) < 0.03, "proporción " + hMan + "/" + hTar);
   assert.equal(await p.locator("#rejilla .celda.fija.CAB").count(), 6);
-  assert.equal(await p.locator("#rejilla .celda.fija.ART").count(), 5);
+  assert.equal(await p.locator("#rejilla .celda.fija.ART").count(), 6, "ART: 5 tardes + sábado en el Granero");
   ok("toda la semana a la vista; una fila por instalación en cada ventana; altura proporcional");
   await p.click(v("L-MAN-G"));
   await p.click(v("L-MAN-C"));
@@ -247,10 +247,10 @@ try {
   await p.waitForFunction(() => true);
   await new Promise((r) => setTimeout(r, 300));
   assert.equal((await hojaYa())["X-FIN-G"], "", "× quita la ficha");
-  await arrastrar('#asig [data-id="L-FIN-G"]', '#asig [data-id="S-TAR-N"]');
-  await p.locator('#asig [data-id="S-TAR-N"].fija.CAB').waitFor();
+  await arrastrar('#asig [data-id="L-FIN-G"]', '#asig [data-id="S-TAR-C"]');
+  await p.locator('#asig [data-id="S-TAR-C"].fija.CAB').waitFor();
   await new Promise((r) => setTimeout(r, 300));
-  assert.deepEqual([(await hojaYa())["L-FIN-G"], (await hojaYa())["S-TAR-N"]], ["", "CAB"], "arrastrar la fija de CAB al sábado tarde");
+  assert.deepEqual([(await hojaYa())["L-FIN-G"], (await hojaYa())["S-TAR-C"]], ["", "CAB"], "arrastrar la fija de CAB al sábado tarde");
   {
     // Desde la bandeja hasta una casilla fuera de la pantalla: la página baja sola
     await p.evaluate(() => scrollTo(0, 0));
