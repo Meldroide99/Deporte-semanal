@@ -13,6 +13,9 @@
     escribir(d) { localStorage.setItem("deporte-prueba", JSON.stringify(d)); },
   };
 
+  /** Mientras la Hoja responde, se deja elegir y marcar; al enviar, el servidor dice si el plazo está cerrado. */
+  const puedePedir = () => est.abierto || (!est.cargado && !PRUEBA);
+
   async function consultar(clave, semana) {
     if (PRUEBA) {
       const d = almacen.leer();
@@ -99,7 +102,7 @@
     }));
     $("bloque-ciclo").hidden = !est.unidad;
     $("ciclos").replaceChildren(...R.CICLOS.map((c) => chip(R.CICLOS_LARGO[c], est.ciclo === c, () => {
-      if (!est.abierto) return;
+      if (!puedePedir()) return;
       est.ciclo = c; est.tocado = true; recordar(); pintarUnidad(); pintarBarra();
     })));
   }
@@ -164,7 +167,7 @@
       b.classList.add("pedible");
       b.setAttribute("aria-pressed", pedida ? "true" : "false");
       if (pedida) { b.append(bandera(est.cia)); b.setAttribute("aria-label", b.getAttribute("aria-label") + ", pedida"); }
-      b.disabled = !est.abierto && !pedida;
+      b.disabled = !puedePedir() && !pedida;
       b.onclick = () => alternar(c.id);
     };
     const cabeza = (h, d) => { const x = el("i", "cuenta" + ((n[d] || 0) >= lim ? " lleno" : ""), (n[d] || 0) + "/" + lim); h.append(x); };
@@ -174,14 +177,14 @@
       b.type = "button"; b.dataset.id = id;
       b.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación");
       b.setAttribute("aria-pressed", est.sel.includes(id) ? "true" : "false");
-      b.disabled = !est.abierto && !est.sel.includes(id);
+      b.disabled = !puedePedir() && !est.sel.includes(id);
       b.append(el("i", "caja"));
       b.onclick = () => alternar(id);
       return b;
     };
     const g = rejilla(fechas, pinta, cabeza, pie);
     g.id = "rejilla";
-    g.classList.toggle("solo-lectura", !est.abierto);
+    g.classList.toggle("solo-lectura", !puedePedir());
     $("rejilla").replaceWith(g);
   }
 
@@ -705,7 +708,7 @@
 
   function pintarBarra() {
     const barra = $("barra");
-    barra.hidden = !est.unidad || !est.abierto || ruta() !== "peticion";
+    barra.hidden = !est.unidad || !puedePedir() || ruta() !== "peticion";
     if (barra.hidden) return;
     const g = est.guardada;
     const cambios = !g || !igual(g.ventanas, est.sel) || (est.unidad === "GT" && g.ciclo !== est.ciclo);
@@ -725,7 +728,12 @@
   }
 
   function pintarEstado() {
-    if (!est.cargado) return;
+    if (!est.cargado) {
+      // La Hoja de Google tarda unos segundos: se puede ir marcando mientras tanto
+      $("plazo").textContent = "Cargando…"; $("plazo").className = "pildora cargando";
+      $("inicio-plazo").textContent = "Cargando…"; $("inicio-plazo").className = "cargando";
+      return;
+    }
     $("semana").textContent = est.semana ? "Semana " + est.semana : "Semana sin fijar";
     $("semana").classList.toggle("prueba", PRUEBA);
     const p = $("plazo");
@@ -796,7 +804,7 @@
   }
 
   function alternar(id) {
-    if (!est.abierto) return;
+    if (!puedePedir()) return;
     est.tocado = true;
     const i = est.sel.indexOf(id);
     if (i >= 0) est.sel.splice(i, 1);
@@ -844,7 +852,11 @@
     let previa = {};
     try { previa = JSON.parse(localStorage.getItem("deporte-unidad") || "{}"); } catch (e) { /* nada */ }
     pintar();
-    try { aplicar(await consultar("")); } catch (e) { avisar("Sin conexión"); }
+    // Varios intentos: con mucha gente a la vez, Google puede tardar o fallar alguna vez
+    for (let intento = 0; intento < 4 && !est.cargado; intento++) {
+      try { const r = await consultar(""); if (r && r.ok !== false) { aplicar(r); pintar(); } }
+      catch (e) { if (intento === 3) avisar("Sin conexión con la Hoja. Recarga la página."); else await new Promise((ok) => setTimeout(ok, 1500 * (intento + 1))); }
+    }
     if (previa.unidad === "GT" && R.CIAS_GT.includes(previa.cia)) {
       est.ciclo = previa.ciclo || "";
       await elegirUnidad(previa.unidad, previa.cia || "");

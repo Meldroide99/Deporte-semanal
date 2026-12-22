@@ -14,7 +14,7 @@ class Hoja {
   // Como Google: la hoja nace con 1000 filas; deleteRow la encoge y no deja borrar la última fila no inmovilizada
   constructor(nombre) { this.nombre = nombre; this.celdas = []; this.reglas = {}; this.max = 1000; this.inmovilizadas = 0; }
   _get(f, c) { return (this.celdas[f - 1] || [])[c - 1] ?? ""; }
-  _set(f, c, v) { if (f > this.max) throw new Error("Those rows are out of bounds."); while (this.celdas.length < f) this.celdas.push([]); this.celdas[f - 1][c - 1] = v; }
+  _set(f, c, v) { if (Hoja.alCambiar) Hoja.alCambiar(); if (f > this.max) throw new Error("Those rows are out of bounds."); while (this.celdas.length < f) this.celdas.push([]); this.celdas[f - 1][c - 1] = v; }
   getLastRow() { let n = this.celdas.length; while (n > 0 && this.celdas[n - 1].every((v) => v === "" || v == null)) n--; return n; }
   getRange(f, c, nf = 1, nc = 1) {
     if (typeof f === "string") [f, c, nf, nc] = a1(f);
@@ -23,6 +23,7 @@ class Hoja {
       getValue: () => h._get(f, c),
       clearContent: () => { for (let i = 0; i < nf; i++) for (let j = 0; j < nc; j++) if (h.celdas[f + i - 1]) h.celdas[f + i - 1][c + j - 1] = ""; return rng; },
       getDisplayValue: () => String(h._get(f, c) ?? ""),
+      getDisplayValues: () => Array.from({ length: nf }, (_, i) => Array.from({ length: nc }, (_, j) => String(h._get(f + i, c + j) ?? ""))),
       setValues: (v) => { v.forEach((fila, i) => fila.forEach((x, j) => h._set(f + i, c + j, x))); return rng; },
       setValue: (x) => {
         // Como Google: una regla de validación que no admite otros valores rechaza el valor y lanza un error
@@ -37,7 +38,7 @@ class Hoja {
     const px = new Proxy(rng, { get: (o, k) => (k in o ? (...a) => { const r = o[k](...a); return r === rng ? px : r; } : () => px) });
     return px;
   }
-  appendRow(fila) { const n = this.getLastRow(); if (n + 1 > this.max) this.max = n + 1; this.celdas.splice(n, 0, fila.slice()); }
+  appendRow(fila) { if (Hoja.alCambiar) Hoja.alCambiar(); const n = this.getLastRow(); if (n + 1 > this.max) this.max = n + 1; this.celdas.splice(n, 0, fila.slice()); }
   deleteRow(f) {
     if (this.max - 1 <= this.inmovilizadas) throw new Error("Sorry, it is not possible to delete all non-frozen rows.");
     this.celdas.splice(f - 1, 1); this.max--;
@@ -56,7 +57,12 @@ export function crearServidor(ruta, extra = {}) {
     getSheetByName: (n) => hojas[n] || null,
     insertSheet: (n) => (hojas[n] = new Hoja(n)),
   };
+  // Caché como la de Apps Script. Cualquier cambio en una hoja la vacía (en Google lo hace onEdit / tocado_).
+  const memoria = new Map();
+  const cacheSim = { get: (k) => (memoria.has(k) ? memoria.get(k) : null), put: (k, v) => { memoria.set(k, v); } };
+  Hoja.alCambiar = () => memoria.clear();
   const ctx = {
+    CacheService: { getScriptCache: () => cacheSim },
     SpreadsheetApp: {
       getActive: () => libro,
       BorderStyle: { SOLID: 1, SOLID_THICK: 2 },
@@ -75,7 +81,7 @@ export function crearServidor(ruta, extra = {}) {
   if (extra.antes) extra.antes(ctx);
   ctx.preparar();
   return {
-    hojas,
+    hojas, cache: memoria,
     control(semana, abierto, clave) { hojas.Control.getRange("B1").setValue(semana); hojas.Control.getRange("B2").setValue(abierto); if (clave != null) hojas.Control.getRange("B3").setValue(clave); },
     get(clave, semana) { const q = {}; if (clave) q.clave = clave; if (semana) q.semana = semana; return JSON.parse(ctx.doGet({ parameter: q }).texto); },
     getQuery(q) { return JSON.parse(ctx.doGet({ parameter: q }).texto); },

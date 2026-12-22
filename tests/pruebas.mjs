@@ -457,3 +457,13 @@ test("un Final que se quedó a medias se termina solo en la siguiente visita", (
   s.control("semana rara", false); s.hojas.Control.getRange("B4").setValue("semana rara");
   assert.equal(s.get("").definitiva, true, "si no entiende la semana, no inventa la siguiente");
 });
+
+test("caché de lecturas: la segunda visita no lee la Hoja y un cambio la invalida", () => {
+  const s = crearServidor(GS);
+  s.control("52", true);
+  s.get("");
+  assert.ok([...s.cache.keys()].some((k) => k.startsWith("get|")), "la respuesta queda guardada");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  assert.equal(s.get("").asignacion["L-MAN-G"], "B", "tras una petición se ve al momento");
+  assert.equal(s.get("GT-B").peticion.ciclo, "MOUT");
+});

@@ -257,12 +257,14 @@ function preparar() {
 
 function leerControl_() {
   const c = SpreadsheetApp.getActive().getSheetByName(HOJA_CONTROL);
-  const semana = String(c.getRange("B1").getDisplayValue() || "").trim();
-  const abierto = c.getRange("B2").getValue() === true;
-  const claveBalu = String(c.getRange("B3").getDisplayValue() || "").trim();
-  const claveCruda = String(c.getRange("B3").getValue() || "").trim();
+  // Una sola lectura de B1:B4 (cada llamada a la Hoja tarda; con mucha gente se notaba)
+  const r = c.getRange("B1:B4"), v = r.getValues(), d = r.getDisplayValues();
+  const semana = String(d[0][0] || "").trim();
+  const abierto = v[1][0] === true;
+  const claveBalu = String(d[2][0] || "").trim();
+  const claveCruda = String(v[2][0] || "").trim();
   // B4: semana que Balú cerró con «Final». Solo vale si coincide con la semana actual.
-  const definitiva = !!semana && String(c.getRange("B4").getDisplayValue() || "").trim() === semana;
+  const definitiva = !!semana && String(d[3][0] || "").trim() === semana;
   return { semana, abierto, claveBalu, claveCruda, definitiva };
 }
 
@@ -303,21 +305,33 @@ function aPeticion_(fila) {
 /** GET ?clave=GT-A → estado del plazo y petición vigente de esa clave. */
 function doGet(e) {
   asegurarAsignacion_();
-  const ctl = leerControl_();
   const clave = (e && e.parameter && e.parameter.clave) || "";
+  const ver = (e && e.parameter && e.parameter.semana) || "";
+  // Respuesta guardada 60 s: con mucha gente a la vez la Hoja no da abasto. Cualquier cambio la invalida (tocado_).
+  const cache = cache_();
+  const llave = cache ? "get|" + (cache.get("version") || "0") + "|" + clave + "|" + ver : "";
+  const guardada = cache ? cache.get(llave) : null;
+  if (guardada) return ContentService.createTextOutput(guardada).setMimeType(ContentService.MimeType.JSON);
+  const ctl = leerControl_();
   let peticion = null;
   if (clave && ctl.semana) {
     const hoja = SpreadsheetApp.getActive().getSheetByName(HOJA_PETICIONES);
     peticion = aPeticion_(buscarFila_(hoja, ctl.semana, clave).datos);
   }
-  const asignacion = ctl.semana ? leerAsignacion_(ctl.semana) : null; // también provisional, con el plazo abierto
-  const ver = (e && e.parameter && e.parameter.semana) || "";
-  const decidibles = asignacion ? leerDecidibles_(ctl.semana) : null;
-  const pedidas = asignacion ? leerPedidas_(ctl.semana) : null;
+  const filas = ctl.semana ? filasAsignacion_(ctl.semana) : null;
+  const asignacion = filas ? leerAsignacion_(ctl.semana, filas) : null; // también provisional, con el plazo abierto
+  const decidibles = asignacion ? leerDecidibles_(ctl.semana, filas) : null;
+  const pedidas = asignacion ? leerPedidas_(ctl.semana, filas) : null;
   const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver), registro: leerRegistro_(ver) } : null;
   const registro = asignacion ? leerRegistro_(ctl.semana) : [];
-  return respuesta_({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, registro, peticion, asignacion, semanas: semanasArchivadas_(), historico, decidibles, pedidas });
+  const texto = JSON.stringify({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, registro, peticion, asignacion, semanas: semanasArchivadas_(ctl), historico, decidibles, pedidas });
+  if (cache && texto.length < 90000) { try { cache.put(llave, texto, 60); } catch (x) { /* sin caché */ } }
+  return ContentService.createTextOutput(texto).setMimeType(ContentService.MimeType.JSON);
 }
+
+function cache_() { try { return typeof CacheService !== "undefined" ? CacheService.getScriptCache() : null; } catch (x) { return null; } }
+/** Algo cambió en la Hoja: las respuestas guardadas dejan de valer. */
+function tocado_() { const c = cache_(); if (c) c.put("version", String(Date.now()), 21600); }
 
 /**
  * Asignación automática (Balú, 20-12-2026): sin «Asignar ahora». Si la pestaña Asignación no es de la semana actual,
@@ -350,6 +364,7 @@ function marcarRecalcular_(semana) {
 function doPost(e) {
   const cerrojo = LockService.getScriptLock();
   cerrojo.waitLock(20000);
+  tocado_();
   try {
     let p;
     try { p = JSON.parse(e.postData.contents); } catch (x) { return respuesta_({ ok: false, error: "Datos ilegibles" }); }
@@ -378,6 +393,7 @@ function doPost(e) {
     marcarRecalcular_(ctl.semana);
     return respuesta_({ ok: true, semana: ctl.semana, abierto: true, peticion: borrar ? null : { unidad: p.unidad, cia: p.cia, ciclo: p.ciclo, ventanas: p.ventanas, modificada: ahora.toISOString() } });
   } finally {
+    tocado_();
     cerrojo.releaseLock();
   }
 }
@@ -400,6 +416,7 @@ function onOpen() {
 /** Cerrar el plazo (desmarcar Control!B2) asigna. Elegir en «Decisión de Balú» recalcula todo. */
 function onEdit(e) {
   if (!e || !e.range) return;
+  tocado_();
   const hoja = e.range.getSheet().getName();
   if (hoja === HOJA_CONTROL && e.range.getA1Notation() === "B2" && e.range.getValue() !== true) asignarAhora();
   else if (hoja === HOJA_ASIGNACION && e.range.getColumn() === COL_DECISION) { escribirConteo_(); escribirRejilla_(); archivar_(); }
@@ -463,6 +480,7 @@ function leerDecisiones_(semana) {
 }
 
 function asignarAhora() {
+  tocado_();
   const ctl = leerControl_();
   if (!ctl.semana) return;
   const peticiones = leerPeticiones_(ctl.semana);
@@ -531,8 +549,8 @@ function escribirConteo_() {
  *   "L-MAN-G": "B" | "EMPATE" | ""   ·   "SIN-L": "B,CSS"   ·   "CICLO-B": "LFX"
  * Solo con plazo cerrado.
  */
-function leerAsignacion_(semana) {
-  const filas = filasAsignacion_(semana);
+function leerAsignacion_(semana, filasYa) {
+  const filas = filasYa || filasAsignacion_(semana);
   if (!filas) return null;
   const res = {};
   for (const f of filas) { if (/-SIN$/.test(f.casilla)) continue; const d = decValida_(f.decision); res[f.casilla] = d === LIBRE_ ? "" : d || (f.resultado.indexOf("EMPATE") === 0 ? "EMPATE" : f.resultado === "Uso libre" ? "" : f.resultado); }
@@ -635,10 +653,10 @@ function asegurarFilas_(h, hasta) {
 }
 
 /** Semanas archivadas, de la más reciente a la más antigua. La semana en curso con el plazo abierto no sale. */
-function semanasArchivadas_() {
+function semanasArchivadas_(ctlYa) {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_ARCHIVO);
   if (!h || h.getLastRow() < 2) return [];
-  const ctl = leerControl_();
+  const ctl = ctlYa || leerControl_();
   const enCurso = ctl.abierto && !ctl.definitiva ? ctl.semana : "";
   const vistas = [];
   for (const f of h.getRange(2, 1, h.getLastRow() - 1, 1).getValues()) {
@@ -661,9 +679,9 @@ function leerArchivo_(semana) {
 
 /* ---------- Balú decide desde la web ---------- */
 /** {casilla: ["B", "E"]}: empates y casillas libres que puede dar a una compañía «Sin instalación». */
-function leerDecidibles_(semana) {
+function leerDecidibles_(semana, filasYa) {
   const res = {};
-  for (const f of filasAsignacion_(semana) || []) {
+  for (const f of filasYa || filasAsignacion_(semana) || []) {
     if (f.resultado.indexOf("EMPATE: ") === 0) res[f.casilla] = f.resultado.slice(8).split(" / ");
     else if (f.resultado === "Uso libre" && f.sin) res[f.casilla] = f.sin.split(",").map((s) => s.trim()).filter(Boolean);
   }
@@ -671,9 +689,9 @@ function leerDecidibles_(semana) {
 }
 
 /** {casilla: "B, C"}: quién pidió cada casilla (para el bocadillo de Balú). */
-function leerPedidas_(semana) {
+function leerPedidas_(semana, filasYa) {
   const res = {};
-  for (const f of filasAsignacion_(semana) || []) if (f.pedidas) res[f.casilla] = f.pedidas;
+  for (const f of filasYa || filasAsignacion_(semana) || []) if (f.pedidas) res[f.casilla] = f.pedidas;
   return res;
 }
 
@@ -796,6 +814,7 @@ function resetearSemana() {
 }
 
 function resetear_(semana) {
+  tocado_();
   const libro = SpreadsheetApp.getActive();
   const pet = libro.getSheetByName(HOJA_PETICIONES);
   let borradas = 0;
