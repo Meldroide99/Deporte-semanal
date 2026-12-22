@@ -138,7 +138,8 @@
           let e;
           if (todas) { e = el("button", "celda"); e.type = "button"; e.dataset.id = c.id; e.setAttribute("aria-label", nombre); pinta(e, c, v); }
           else if (c.tipo === "LIBRE") { e = el("div", "celda libre", i === 0 ? "Libre" : ""); e.setAttribute("aria-label", nombre + ": uso libre"); }
-          else if (c.tipo === "FIJA") { e = el("div", "celda fija " + c.fija); e.append(etiquetaUnidad(c.fija)); e.setAttribute("aria-label", nombre + ": " + c.fija); }
+          // Fija de CAB o ART: también se pide, para compartirla con ellos (Balú, 22-12-2026)
+          else if (c.tipo === "FIJA") { e = el("button", "celda fija comparte " + c.fija); e.type = "button"; e.dataset.id = c.id; e.setAttribute("aria-label", nombre + ": " + c.fija + ", compartir"); e.append(etiquetaUnidad(c.fija)); pinta(e, c, v); }
           else { e = el("button", "celda"); e.type = "button"; e.dataset.id = c.id; e.setAttribute("aria-label", nombre); pinta(e, c, v); }
           pon(e, fila + i, 3 + k);
         });

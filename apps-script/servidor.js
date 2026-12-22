@@ -268,7 +268,10 @@ function asignarAhora() {
   for (const c of REGLAS.semana()) {
     if (c.tipo !== "PEDIBLE") {
       const dec = decValida_(String(decisiones[c.id] || "").split(",").map(nombre_).join(","));
-      filas.push(filaFija_(c, dec));
+      const comp = res.casillas[c.id]; // fija pedida: se comparte con CAB o ART
+      const fila = filaFija_(c, dec);
+      if (comp) { fila[4] = [c.fija].concat(comp.pedidas.map(nombre_)).join(","); fila[5] = comp.pedidas.map(nombre_).join(", "); }
+      filas.push(fila);
       fondos.push(new Array(CAB_ASIGNACION.length).fill(dec ? "#e3f1e6" : "#f4f4f4"));
       listas.push(OPCIONES_());
       continue;

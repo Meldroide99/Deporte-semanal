@@ -86,7 +86,8 @@
       if (!c) { err.push("Casilla no válida: " + id); continue; }
       if (vistas.has(id)) err.push("Casilla repetida: " + id);
       vistas.add(id);
-      if (!c.sin && c.tipo !== "PEDIBLE") err.push("Casilla no pedible: " + id);
+      // Las fijas de CAB y ART también se piden: para compartirlas (Balú, 22-12-2026). El sábado tarde libre, no.
+      if (!c.sin && c.tipo === "LIBRE") err.push("Casilla no pedible: " + id);
     }
     const n = porDia(p.ventanas);
     for (const d of Object.keys(n)) if (n[d] > limite(p.cia)) err.push("Más de " + limite(p.cia) + " casillas el " + DIAS_LARGO[d]);
@@ -111,8 +112,13 @@
     }
     const casillas = {};
     for (const c of semana()) {
-      if (c.tipo !== "PEDIBLE") continue;
+      if (c.tipo === "LIBRE") continue;
       const lista = pedidas[c.id] || [];
+      if (c.tipo === "FIJA") {
+        // Quien pide una fija la comparte con CAB o ART: todos juntos; Balú lo ajusta si hace falta
+        if (lista.length) casillas[c.id] = { estado: "COMPARTIDA", ganador: [c.fija].concat(lista).join(","), candidatos: [], pedidas: lista };
+        continue;
+      }
       if (lista.length === 1) casillas[c.id] = { estado: "ASIGNADA", ganador: lista[0], candidatos: [], pedidas: lista };
       else if (lista.length > 1) casillas[c.id] = { estado: "EMPATE", ganador: "", candidatos: lista.slice(), pedidas: lista };
       else casillas[c.id] = { estado: "LIBRE", ganador: "", candidatos: (sin[c.dia] || []).slice(), pedidas: [] };

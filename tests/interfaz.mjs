@@ -80,7 +80,15 @@ try {
   await p.getByRole("button", { name: "Training" }).click();
   await dia(p, "Lunes");
   assert.deepEqual(await p.$$eval("#rejilla .ins", (l) => l.slice(0, 3).map((x) => x.textContent)), ["Gym", "Cardio", "Granero"]);
-  assert.equal(await p.locator("#rejilla .celda.pedible").count(), 40, "40 casillas pequeñas seleccionables");
+  assert.equal(await p.locator("#rejilla .celda.pedible").count(), 52, "40 casillas libres + 12 fijas para compartir");
+  // Fija de CAB: se pide para compartirla, y se puede quitar
+  const fijaB = p.locator('#rejilla [data-id="L-FIN-G"]');
+  await fijaB.click();
+  assert.equal(await fijaB.getAttribute("aria-pressed"), "true", "la fija de CAB se puede pedir");
+  assert.equal(await fijaB.locator("img.bandera").count() >= 1 && await fijaB.locator(".nom, .unidad, img").count() >= 2, true, "se ve CAB y la bandera");
+  await fijaB.screenshot({ path: "/tmp/fija-pedida.png" }).catch(() => {});
+  await fijaB.click();
+  assert.equal(await fijaB.getAttribute("aria-pressed"), "false");
   assert.equal(await p.locator("#rejilla .celda.libre").count(), 2, "sábado tarde: Gym y Cardio libres; Granero, ART");
   // Altura proporcional: mañana (2 h) mide 4/3 de la tarde (1,5 h)
   const hMan = await p.locator(v("L-MAN-G")).evaluate((e) => e.getBoundingClientRect().height);

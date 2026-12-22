@@ -51,8 +51,8 @@ test("límite: 3 casillas al día (la E, 4); «Sin instalación» no cuenta", ()
   assert.deepEqual(R.validar(P("B", "FTX", tres.concat("M-MAN-G", "M-MAN-C", "M-MAN-N"))), [], "el límite es por día");
 });
 
-test("validar rechaza casillas fijas, libres, repetidas y falsas", () => {
-  assert.ok(R.validar(P("B", "FTX", ["L-FIN-G"])).length, "fija de CAB");
+test("validar admite fijas (para compartir) y rechaza libres, repetidas y falsas", () => {
+  assert.deepEqual(R.validar(P("B", "FTX", ["L-FIN-G"])), [], "fija de CAB: se pide para compartir");
   assert.ok(R.validar(P("B", "FTX", ["S-TAR-G"])).length, "sábado tarde");
   assert.ok(R.validar(P("B", "FTX", ["L-MAN-G", "L-MAN-G"])).length, "repetida");
   assert.ok(R.validar(P("B", "FTX", ["D-MAN-G"])).length, "domingo");
@@ -476,4 +476,20 @@ test("una fija nueva aparece sola en la semana en curso", () => {
   s.get("");
   s.hojas.Asignación.getRange("E1").setValue("fijas viejas");
   assert.equal(s.get("").asignacion["S-TAR-N"], "ART");
+});
+
+test("pedir una fija de CAB o ART es compartirla; cuenta para el límite del día", () => {
+  const s = crearServidor(GS);
+  s.control("52", true);
+  assert.ok(s.post(G("B", "FTX", ["L-FIN-G"])).ok);
+  assert.ok(s.post(G("C", "LFX", ["L-FIN-G", "L-TAR-G"])).ok);
+  let a = s.get("").asignacion;
+  assert.equal(a["L-FIN-G"], "CAB,B,C", "CAB comparte con B y C");
+  assert.equal(a["L-TAR-G"], "ART,C");
+  assert.equal(a["M-FIN-C"], "CAB", "las fijas no pedidas siguen igual");
+  assert.equal(s.get("").pedidas["L-FIN-G"], "B, C");
+  assert.ok(R.validar(P("B", "FTX", ["L-MAN-G", "L-MAN-C", "L-MAN-N", "L-FIN-G"])).length, "la fija cuenta en las 3 del día");
+  s.editar("Control", 2, 2, false);
+  assert.ok(s.post({ accion: "decidir", cambios: [{ casilla: "L-FIN-G", ganador: "CAB,B" }] }).ok, "Balú ajusta");
+  assert.equal(s.get("").asignacion["L-FIN-G"], "CAB,B");
 });
