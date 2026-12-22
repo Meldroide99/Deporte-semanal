@@ -13,7 +13,7 @@ Jefe (QR) → Web en GitHub Pages → Hoja de Google de Balú → Asignación �
 ## Entra
 - Piden solo las compañías B, C, E y CSS. CAB y ART no piden; sus fijas se ven.
 - Instalaciones: Gym, Cardio y Granero. Cada una se pide por separado en cada ventana.
-- Ventanas: mañana 07:30–09:30, final de mañana 10:30–12:00, tarde 15:30–17:00 (L–S; sábado tarde, uso libre).
+- Ventanas: mañana 07:30–09:30, final de mañana 10:30–12:00, tarde 15:30–17:00 (L–S; sábado tarde, uso libre salvo ART fija en el Granero).
 - Horario: Gym 05:00–23:00, Cardio 05:10–23:00, Granero 05:30–20:00.
 - Límite: 3 casillas por día en total; la E, 4.
 - Cada compañía declara su ciclo. El ciclo no decide: sale en pequeño junto a la compañía en el resultado.
