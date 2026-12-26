@@ -405,3 +405,7 @@ img.bandera, img.escudo { -webkit-user-drag: none; user-select: none; }
   .asig-con > .rejilla { flex: 1; min-width: 0; }
 }
 @media print { .registro { display: none !important; } }
+
+/* Escudos de compañía (A y D): enteros, sin recorte ni marco */
+img.bandera.escudo-cia { aspect-ratio: auto !important; object-fit: contain !important; box-shadow: none !important; border-radius: 0 !important; filter: drop-shadow(0 0 1px rgba(255,255,255,.6)); }
+.b-opciones img.bandera.escudo-cia { width: auto; height: 27px; }

@@ -77,8 +77,10 @@
   }
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
+  const ESCUDO_CIA = ["A", "D"];
   function bandera(cia) {
-    const img = el("img", "bandera"); img.src = "img/banderas/" + cia + ".webp"; img.alt = ""; img.draggable = false; return img;
+    // A (Eslovenia) y D (Portugal) llevan escudo de compañía, no bandera (Balú, 26-12-2026): se ve entero
+    const img = el("img", "bandera" + (ESCUDO_CIA.includes(cia) ? " escudo-cia" : "")); img.src = "img/banderas/" + cia + ".webp?v=2"; img.alt = ""; img.draggable = false; return img;
   }
   function escudo(u) {
     const img = el("img", "escudo"); img.src = "img/banderas/" + u + ".webp"; img.alt = ""; img.draggable = false; return img;
