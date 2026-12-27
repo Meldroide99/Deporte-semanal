@@ -261,7 +261,12 @@
       b.setAttribute("aria-label", b.getAttribute("aria-label") + ": " + (r === "" ? "uso libre" : r === "EMPATE" ? "pendiente" : r));
       const cand = dec[c.id];
       if (cand && r === "" && !ed) b.append(el("i", "mas", "+"));
-      if (!ed) return;
+      if (!ed) {
+        // Sin editar: tocar una casilla ocupada dice qué unidades hay (Balú, 27-12-2026; en el móvil no caben los nombres)
+        const quien = r === "EMPATE" ? dec[c.id] || [] : unidades(r);
+        if (quien.length) { b.disabled = false; b.classList.add("info"); b.onclick = (ev) => { ev.stopPropagation(); verCasilla(b, c.id, quien, r === "EMPATE", ciclo); }; }
+        return;
+      }
       b.classList.add("decidible");
       const ocupada = r && r !== "EMPATE";
       if (ocupada) {
@@ -295,6 +300,7 @@
         e.append(s);
       }
       e.setAttribute("aria-label", R.DIAS_LARGO[d] + ": sin instalación " + (lista.join(", ") || "nadie"));
+      if (!ed && lista.length) { e.disabled = false; e.classList.add("info"); e.onclick = (ev) => { ev.stopPropagation(); verCasilla(e, id, lista, false, ciclo); }; }
       if (ed) {
         e.classList.add("decidible");
         if (lista.length) {
@@ -339,6 +345,19 @@
     abrirBocadillo(celda, casilla, candidatos, actual);
   }
 
+  /** Solo lectura: qué unidades hay en una casilla, con su nombre y su ciclo. */
+  function verCasilla(celda, casilla, lista, pendiente, ciclo) {
+    const nombreLargo = (u) => (u === "CAB" ? "Caballería" : u === "ART" ? "Artillería" : "Compañía " + u);
+    const filas = lista.map((u) => {
+      const f = el("div", "b-unidad");
+      f.append(etiquetaUnidad(claveUnidad(u)), el("span", "b-un-nom", nombreLargo(u)));
+      const cc = ciclo(u); if (cc) f.append(el("small", "ciclo", cc));
+      return f;
+    });
+    const nodos = [el("div", "b-titulo", nombreCasilla(casilla))];
+    if (pendiente) nodos.push(el("div", "b-nota", "Pendiente: la piden varias"));
+    mostrarBocadillo(celda, nodos.concat(filas));
+  }
   function nombreCasilla(casilla) {
     const [d, v, ins] = casilla.split("-");
     if (v === "SIN") return R.DIAS_LARGO[d] + " · Sin instalación";

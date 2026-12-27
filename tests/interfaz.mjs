@@ -176,13 +176,19 @@ try {
   const lunes = p.locator("#asig");
   assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "toda la semana a la vez");
   assert.equal(await lunes.locator('[data-id="L-MAN-C"] .ciclo').textContent(), "Training", "ciclo en pequeño");
-  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "celda empate");
+  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "celda empate info");
   assert.equal(await lunes.locator('[data-id="L-MAN-G"] img').count(), 2, "banderas de B y E en el empate");
   assert.equal((await lunes.locator(".sin-res").first().textContent()).replace(/\s+/g, ""), "BTraining");
   ok("asignación: empate en amarillo, ciclo junto a la compañía y «Sin instalación» al pie");
 
   // 6. Balú decide el empate y da una casilla libre a quien no tenía instalación
-  assert.equal(await lunes.locator('[data-id="L-MAN-G"]').isDisabled(), true, "sin «Editar» no se toca nada");
+  // Sin «Editar» no se cambia nada: tocar solo muestra quién hay (B y E piden la misma)
+  await lunes.locator('[data-id="L-MAN-G"]').click();
+  await p.locator("#bocadillo .b-unidad").first().waitFor();
+  assert.equal(await p.locator("#bocadillo .b-unidad").count(), 2, "salen las dos candidatas");
+  assert.match(await p.locator("#bocadillo").textContent(), /Pendiente.*Compañía B.*Compañía E/);
+  assert.equal(await p.getByRole("button", { name: /^Dar a/ }).count(), 0, "sin «Editar» no se toca nada");
+  await cerrarB(p);
   await p.click("#editar");
   assert.equal(await p.locator("#autor option").count(), 10, "desplegable: elige, A, B, C, D, E, CSS, CAB, ART, Balú");
   await p.selectOption("#autor", "B"); // una sola vez: qué unidad edita
@@ -452,6 +458,15 @@ try {
   await p.selectOption("#sel-semana", "16-22 dic");
   await p.locator('#asig [data-id="L-MAN-G"] img').waitFor();
   ok("histórico: selector entre semanas");
+
+  // 8a. Sin editar, tocar una casilla dice qué unidades hay (Balú, 27-12-2026)
+  await p.click('#asig [data-id="L-MAN-G"]');
+  await p.locator("#bocadillo .b-unidad").first().waitFor();
+  assert.match(await p.locator("#bocadillo").textContent(), /Lunes · Mañana · Gym.*(Compañía|Caballería|Artillería)/);
+  await p.waitForTimeout(500); await p.screenshot({ path: "/tmp/ver-casilla.png" }).catch(() => {});
+  await p.mouse.click(4, 400);
+  await p.waitForTimeout(400);
+  ok("sin editar, tocar una casilla muestra sus unidades");
 
   // 8b. Histórico editable (Balú, 21-12-2026): sin Final; Salir guarda en el Archivo
   assert.ok(await p.locator("#final").isHidden(), "en el histórico no hay Final");
