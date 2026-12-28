@@ -430,3 +430,7 @@ img.bandera.escudo-cia { aspect-ratio: auto !important; object-fit: contain !imp
 .celda .otras .bandera { height: 7px !important; width: auto; aspect-ratio: 3 / 2; border-radius: 1px; box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
 .celda .otras .nom { font-size: 7px; line-height: 1; }
 @media (min-width: 700px) { .celda .otras .bandera { height: 10px !important; } .celda .otras .nom { font-size: 9px; } }
+
+/* Desempates en el registro de cambios */
+.rg-desempate { display: block; font-size: 10.5px; color: var(--acento); }
+.rg-desempate.rg-aviso { color: #F2C744; }

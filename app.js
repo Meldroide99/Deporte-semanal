@@ -503,6 +503,11 @@
         const [id, val] = parte.split(" → ");
         li.append(el("span", "rg-que", corto(id) + " → " + (val === "Libre" ? "libre" : (val || "").replace(/,/g, ", "))));
       }
+      // Desempates: quién empataba, regla aplicada, resultado e incidencia
+      for (const n of String(x.nota || "").split("; ").filter(Boolean)) {
+        const m = n.match(/^Desempate (\S+): (.*)$/);
+        li.append(el("span", "rg-desempate" + (/distinto/.test(n) ? " rg-aviso" : ""), m ? "Desempate " + corto(m[1]) + ": " + m[2] : n));
+      }
       return li;
     }));
   }
@@ -511,7 +516,8 @@
   function pintarPrioridades(ver) {
     const p = $("prioridades");
     p.hidden = !ver;
-    if (!ver || p.childElementCount) return;
+    if (!ver || (p.childElementCount && p.dataset.semana === semEd())) return;
+    p.dataset.semana = semEd();
     const fila = (nombre, horas, orden) => {
       const f = el("div", "pr-fila");
       f.append(el("b", "", nombre), el("span", "pr-horas", horas));
@@ -522,7 +528,8 @@
     };
     p.replaceChildren(el("div", "pr-titulo", "Prioridades por ciclo"),
       ...R.VENTANAS.map((v) => fila(v.nombre, v.horas, v.id === "FIN" ? ["Support", "resto igual"] : R.PRIORIDAD[v.id].map((c) => R.CICLOS_LARGO[c]))),
-      el("div", "pr-nota", "Mismo ciclo: decides tú. Sin instalación: puedes darle una casilla libre ese día."));
+      fila("Mismo ciclo", "rotación de esta semana", R.rotacion(semEd())),
+      el("div", "pr-nota", "Mismo ciclo: rotación semanal (la primera pasa al final cada semana). Es sencilla, igual para todos y se conoce de antemano. Cada desempate queda en «Cambios». Sin instalación: puedes darle una casilla libre ese día."));
   }
 
   /** Para el menú de una casilla: a quién le toca por ciclo entre las que la pidieron. */
@@ -534,7 +541,13 @@
     con.sort((x, y) => R.rango(v, x.ciclo) - R.rango(v, y.ciclo));
     const mejor = R.rango(v, con[0].ciclo);
     const primeros = con.filter((x) => R.rango(v, x.ciclo) === mejor);
-    if (primeros.length > 1) return "Misma prioridad (" + primeros.map((x) => x.c).join(", ") + "): decides tú";
+    if (primeros.length > 1 && primeros.some((x) => x.ciclo !== primeros[0].ciclo)) return "Misma prioridad (" + primeros.map((x) => x.c).join(", ") + "): decides tú";
+    if (primeros.length > 1) {
+      // Mismo ciclo: manda la rotación semanal (Balú, 28-12-2026)
+      const rot = R.rotacion(semEd());
+      primeros.sort((x, y) => rot.indexOf(x.c) - rot.indexOf(y.c));
+      return "Prioridad: " + primeros[0].c + " (mismo ciclo; rotación " + rot.join(" › ") + ")";
+    }
     return "Prioridad: " + con[0].c + " (" + R.CICLOS_LARGO[con[0].ciclo] + ")";
   }
 

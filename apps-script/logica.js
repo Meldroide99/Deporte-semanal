@@ -34,6 +34,19 @@
   // Prioridad por ciclo en cada ventana (SPEC deporte semanal). Ya no decide sola: es la guía de Balú al editar.
   // Final de mañana: Support primero; el resto, igual.
   const PRIORIDAD = { MAN: ["TRAINING", "FTX", "MOUT", "LFX", "SUPPORT"], FIN: ["SUPPORT"], TAR: ["LFX", "MOUT", "FTX", "TRAINING", "SUPPORT"] };
+  /**
+   * Desempate entre compañías del mismo ciclo (Balú, 28-12-2026): rotación fija semanal.
+   * Orden base B, C, E, CSS; cada semana la primera pasa al final. Ancla: semana del 28-12-2026 = B, C, E, CSS.
+   */
+  const ROTACION_BASE = ["B", "C", "E", "CSS"];
+  const ANCLA_ROTACION = Date.UTC(2026, 11, 28);
+  function rotacion(textoSemana, hoy) {
+    const l = lunesDeSemana(textoSemana, hoy);
+    if (!l) return ROTACION_BASE.slice();
+    const n = Math.round((l.getTime() - ANCLA_ROTACION) / (7 * 86400000));
+    const k = ((n % 4) + 4) % 4;
+    return ROTACION_BASE.slice(k).concat(ROTACION_BASE.slice(0, k));
+  }
   /** Rango de un ciclo en una ventana: menor = más prioridad. Los no listados empatan al final. */
   const rango = (ventana, ciclo) => { const l = PRIORIDAD[ventana] || []; const i = l.indexOf(ciclo); return i < 0 ? l.length : i; };
 
@@ -231,7 +244,7 @@
   }
 
   const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO, PRIORIDAD, rango,
-    minutos, limite, lunesDeSemana, fechasSemana, semanaSiguiente, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
+    minutos, limite, rotacion, ROTACION_BASE, lunesDeSemana, fechasSemana, semanaSiguiente, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -743,7 +756,7 @@ function decidir_(p, ctl) {
     c.ganador = decValida_(c.ganador);
   }
   const autor = String(p.autor || "").trim().slice(0, 40) || "Sin nombre";
-  SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, autor, "Editar", "", cambios.map((c) => c.casilla + " → " + (c.ganador || "automático")).join("; ")]);
+  SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL).appendRow([new Date(), ctl.semana, autor, "Editar", notaDesempate_(ctl.semana, filas, cambios), cambios.map((c) => c.casilla + " → " + (c.ganador || "automático")).join("; ")]);
   for (const c of cambios) {
     // Hojas creadas antes tienen un desplegable que rechaza «B,CSS»: se cambia por uno que lo admite
     h.getRange(pos[c.casilla], COL_DECISION).setDataValidation(reglaDecision_());
@@ -779,6 +792,31 @@ function editarArchivo_(p, semana) {
   return { ok: true, historico: { semana, asignacion: leerArchivo_(semana), registro: leerRegistro_(semana) }, registro: leerRegistro_(semana), semanas: semanasArchivadas_() };
 }
 
+/**
+ * Registro de desempates (Balú, 28-12-2026): queda en la web, en «Cambios». Para cada casilla en empate que se decide:
+ * compañías empatadas, regla (ciclo y, con el mismo ciclo, rotación semanal), resultado y si coincide con la regla.
+ */
+function notaDesempate_(semana, filas, cambios) {
+  const ciclos = {};
+  for (const p of leerPeticiones_(semana)) ciclos[nombre_(p.clave)] = p.ciclo;
+  const rot = REGLAS.rotacion(semana);
+  const notas = [];
+  for (const c of cambios) {
+    const f = filas.find((x) => x.casilla === c.casilla);
+    if (!f || f.resultado.indexOf("EMPATE: ") !== 0 || !c.ganador) continue;
+    const empatadas = f.resultado.slice(8).split(" / ");
+    const v = c.casilla.split("-")[1];
+    const orden = empatadas.slice().sort((a, b) => (REGLAS.rango(v, ciclos[a]) - REGLAS.rango(v, ciclos[b])) || (rot.indexOf(a) - rot.indexOf(b)));
+    const tocaba = orden[0];
+    const mismoCiclo = empatadas.filter((x) => ciclos[x] === ciclos[tocaba]).length > 1;
+    const regla = mismoCiclo ? "rotación " + rot.join(" › ") : "ciclo";
+    const dado = String(c.ganador).split(",");
+    const inc = dado.length === 1 && dado[0] === tocaba ? "según la regla" : "distinto de la regla (tocaba " + tocaba + ")";
+    notas.push("Desempate " + c.casilla + ": " + empatadas.join(" / ") + " · " + regla + " → " + dado.join(", ") + " · " + inc);
+  }
+  return notas.join("; ");
+}
+
 /** Últimos cambios de la semana hechos desde la web (Editar y Final), del más reciente al más antiguo. */
 function leerRegistro_(semana) {
   const h = SpreadsheetApp.getActive().getSheetByName(HOJA_HISTORIAL);
@@ -786,7 +824,7 @@ function leerRegistro_(semana) {
   const res = [];
   for (const f of h.getRange(2, 1, h.getLastRow() - 1, CAB_HISTORIAL.length).getValues()) {
     if (String(f[1]) !== semana || (f[3] !== "Editar" && f[3] !== "Final")) continue;
-    res.push({ t: f[0] instanceof Date ? f[0].toISOString() : String(f[0]), quien: String(f[2]), accion: String(f[3]), detalle: String(f[5] || "") });
+    res.push({ t: f[0] instanceof Date ? f[0].toISOString() : String(f[0]), quien: String(f[2]), accion: String(f[3]), detalle: String(f[5] || ""), nota: f[3] === "Editar" ? String(f[4] || "") : "" });
   }
   return res.reverse().slice(0, 40);
 }

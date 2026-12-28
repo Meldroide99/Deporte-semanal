@@ -504,3 +504,26 @@ test("empates en el histórico: siempre se sabe quién pidió la casilla", () =>
   assert.equal(h.asignacion["L-MAN-G"], "EMPATE");
   assert.equal(h.pedidas["L-MAN-G"], "B, E");
 });
+
+test("desempate del mismo ciclo: rotación semanal B, C, E, CSS", () => {
+  const hoy = new Date(Date.UTC(2026, 11, 28));
+  assert.deepEqual(R.rotacion("53", hoy), ["B", "C", "E", "CSS"]);
+  assert.deepEqual(R.rotacion("1", hoy), ["C", "E", "CSS", "B"]);
+  assert.deepEqual(R.rotacion("2", hoy), ["E", "CSS", "B", "C"]);
+  assert.deepEqual(R.rotacion("3", hoy), ["CSS", "B", "C", "E"]);
+  assert.deepEqual(R.rotacion("4", hoy), ["B", "C", "E", "CSS"]);
+  assert.deepEqual(R.rotacion("52", hoy), ["CSS", "B", "C", "E"]);
+  assert.deepEqual(R.rotacion("4-10 ene", hoy), ["C", "E", "CSS", "B"]);
+});
+
+test("registro de desempates en la web: empatadas, regla, resultado e incidencia", () => {
+  const s = crearServidor(GS);
+  s.control("53", true);
+  s.post(G("B", "TRAINING", ["L-MAN-G", "M-MAN-G"]));
+  s.post(G("E", "TRAINING", ["L-MAN-G", "M-MAN-G"]));
+  s.get("");
+  s.post({ accion: "decidir", autor: "Balú", cambios: [{ casilla: "L-MAN-G", ganador: "B" }] });
+  const r = s.post({ accion: "decidir", autor: "Balú", cambios: [{ casilla: "M-MAN-G", ganador: "E" }] });
+  assert.match(r.registro[1].nota, /^Desempate L-MAN-G: B \/ E · rotación B › C › E › CSS → B · según la regla$/);
+  assert.match(r.registro[0].nota, /M-MAN-G: B \/ E · rotación .* → E · distinto de la regla \(tocaba B\)/);
+});

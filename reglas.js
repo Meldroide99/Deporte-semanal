@@ -32,6 +32,19 @@
   // Prioridad por ciclo en cada ventana (SPEC deporte semanal). Ya no decide sola: es la guía de Balú al editar.
   // Final de mañana: Support primero; el resto, igual.
   const PRIORIDAD = { MAN: ["TRAINING", "FTX", "MOUT", "LFX", "SUPPORT"], FIN: ["SUPPORT"], TAR: ["LFX", "MOUT", "FTX", "TRAINING", "SUPPORT"] };
+  /**
+   * Desempate entre compañías del mismo ciclo (Balú, 28-12-2026): rotación fija semanal.
+   * Orden base B, C, E, CSS; cada semana la primera pasa al final. Ancla: semana del 28-12-2026 = B, C, E, CSS.
+   */
+  const ROTACION_BASE = ["B", "C", "E", "CSS"];
+  const ANCLA_ROTACION = Date.UTC(2026, 11, 28);
+  function rotacion(textoSemana, hoy) {
+    const l = lunesDeSemana(textoSemana, hoy);
+    if (!l) return ROTACION_BASE.slice();
+    const n = Math.round((l.getTime() - ANCLA_ROTACION) / (7 * 86400000));
+    const k = ((n % 4) + 4) % 4;
+    return ROTACION_BASE.slice(k).concat(ROTACION_BASE.slice(0, k));
+  }
   /** Rango de un ciclo en una ventana: menor = más prioridad. Los no listados empatan al final. */
   const rango = (ventana, ciclo) => { const l = PRIORIDAD[ventana] || []; const i = l.indexOf(ciclo); return i < 0 ? l.length : i; };
 
@@ -229,7 +242,7 @@
   }
 
   const API = { DIAS, DIAS_LARGO, INST, INST_LARGO, HORARIO, DIA_INI, DIA_FIN, VENTANAS, FIJAS, CIAS_GT, UNIDADES_EDITAR, LIMITE_BASE, CICLOS, CICLOS_LARGO, PRIORIDAD, rango,
-    minutos, limite, lunesDeSemana, fechasSemana, semanaSiguiente, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
+    minutos, limite, rotacion, ROTACION_BASE, lunesDeSemana, fechasSemana, semanaSiguiente, casilla, semana, leerId, clave, porDia, validar, asignar, conteo };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else raiz.REGLAS = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);
