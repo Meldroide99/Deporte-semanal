@@ -195,6 +195,8 @@
     };
     const g = rejilla(fechas, pinta, cabeza, pie);
     g.id = "rejilla";
+    const pp = $("prioridades-pet");
+    if (pp.dataset.semana !== String(est.semana)) { pp.dataset.semana = String(est.semana); cuerpoPrioridades(pp, $("prioridades-pet-cuerpo"), est.semana); }
     g.classList.toggle("solo-lectura", !puedePedir());
     $("rejilla").replaceWith(g);
   }
@@ -519,6 +521,11 @@
     p.hidden = !ver;
     if (!ver || (p.childElementCount && p.dataset.semana === semEd())) return;
     p.dataset.semana = semEd();
+    cuerpoPrioridades(p, $("prioridades-cuerpo"), semEd());
+  }
+
+  /** Prioridades por franja y rotación de la semana (petición y semana actual, a la izquierda de la tabla). */
+  function cuerpoPrioridades(p, cuerpo, semana) {
     const fila = (nombre, horas, orden) => {
       const f = el("div", "pr-fila");
       f.append(el("b", "", nombre), el("span", "pr-horas", horas));
@@ -528,9 +535,9 @@
       return f;
     };
     if (!p.dataset.iniciado) { p.open = matchMedia("(min-width: 900px)").matches; p.dataset.iniciado = "1"; }
-    $("prioridades-cuerpo").replaceChildren(
+    cuerpo.replaceChildren(
       ...R.VENTANAS.map((v) => fila(v.nombre, v.horas, v.id === "FIN" ? ["Support", "resto igual"] : R.PRIORIDAD[v.id].map((c) => R.CICLOS_LARGO[c]))),
-      fila("Mismo ciclo", "rotación de esta semana", R.rotacion(semEd())),
+      fila("Mismo ciclo", "rotación de esta semana", R.rotacion(semana)),
       el("div", "pr-nota", "La primera pasa al final cada semana. Cada desempate queda en «Cambios»."));
   }
 
