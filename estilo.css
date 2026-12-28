@@ -418,3 +418,15 @@ img.bandera.escudo-cia { aspect-ratio: auto !important; object-fit: contain !imp
 .b-unidad .escudo { height: 24px; width: auto; }
 .b-unidad .nom { display: none; }
 .b-unidad .ciclo { margin-left: auto; font-size: 11px; color: var(--acento); }
+
+/* Regla de Balú (28-12-2026): las unidades que comparten o piden una casilla se ven SIEMPRE, con su nombre, en todas las vistas y en el PDF */
+.celda.varias .mini .nom, .celda.empate .mini .nom { display: inline !important; font-size: 8px; font-weight: 700; line-height: 1; }
+.celda.empate .mini .nom { color: #1F2A36; }
+@media (min-width: 700px) { .celda.varias .mini .nom, .celda.empate .mini .nom { font-size: 10px; } }
+@media print { .celda.varias .mini .nom, .celda.empate .mini .nom { font-size: 9px; } .celda.varias .mini .bandera, .celda.empate .mini .bandera { height: 11px; } }
+.celda.empate .rot { font-size: 8px; color: #1F2A36; }
+/* Al pedir: quién más ha pedido esa casilla */
+.celda .otras { display: flex; gap: 1px; flex-wrap: wrap; justify-content: center; position: absolute; bottom: 1px; left: 1px; right: 1px; pointer-events: none; }
+.celda .otras .bandera { height: 7px !important; width: auto; aspect-ratio: 3 / 2; border-radius: 1px; box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
+.celda .otras .nom { font-size: 7px; line-height: 1; }
+@media (min-width: 700px) { .celda .otras .bandera { height: 10px !important; } .celda .otras .nom { font-size: 9px; } }

@@ -493,3 +493,14 @@ test("pedir una fija de CAB o ART es compartirla; cuenta para el límite del dí
   assert.ok(s.post({ accion: "decidir", cambios: [{ casilla: "L-FIN-G", ganador: "CAB,B" }] }).ok, "Balú ajusta");
   assert.equal(s.get("").asignacion["L-FIN-G"], "CAB,B");
 });
+
+test("empates en el histórico: siempre se sabe quién pidió la casilla", () => {
+  const s = crearServidor(GS);
+  s.control("52", true, "tigre");
+  s.post(G("B", "MOUT", ["L-MAN-G"]));
+  s.post(G("E", "FTX", ["L-MAN-G"]));
+  assert.ok(s.post({ accion: "finalizar", claveBalu: "tigre" }).ok);
+  const h = s.get("", "52").historico;
+  assert.equal(h.asignacion["L-MAN-G"], "EMPATE");
+  assert.equal(h.pedidas["L-MAN-G"], "B, E");
+});

@@ -178,6 +178,8 @@ try {
   assert.equal(await lunes.locator('[data-id="L-MAN-C"] .ciclo').textContent(), "Training", "ciclo en pequeño");
   assert.equal(await lunes.locator('[data-id="L-MAN-G"]').getAttribute("class"), "celda empate info");
   assert.equal(await lunes.locator('[data-id="L-MAN-G"] img').count(), 2, "banderas de B y E en el empate");
+  assert.deepEqual(await lunes.locator('[data-id="L-MAN-G"] .nom').allTextContents(), ["B", "E"], "nombres de B y E en el empate");
+  assert.ok(await lunes.locator('[data-id="L-MAN-G"] .nom').first().isVisible(), "el nombre se ve en el móvil");
   assert.equal((await lunes.locator(".sin-res").first().textContent()).replace(/\s+/g, ""), "BTraining");
   ok("asignación: empate en amarillo, ciclo junto a la compañía y «Sin instalación» al pie");
 
@@ -439,6 +441,10 @@ try {
   await p.emulateMedia({ media: "print" });
   assert.ok(await p.locator("#bloque-ventanas").isHidden(), "al imprimir solo sale la asignación");
   assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "al imprimir salen todos los días");
+  for (const c of await p.locator("#asig .celda.varias, #asig .celda.empate").all()) {
+    assert.ok(await c.locator(".nom").count() >= 2 && await c.locator(".nom").first().isVisible(), "PDF: nombres de todas las unidades de la casilla");
+  }
+  assert.equal(await p.locator("#asig .rot", { hasText: "…" }).count(), 0, "nunca «…» a secas");
   await p.emulateMedia({ media: "screen" });
   await p.setViewportSize({ width: 1280, height: 900 });
   assert.ok(await p.locator('#asig [data-id="S-MAN-G"]').isVisible(), "pantalla ancha: toda la semana");

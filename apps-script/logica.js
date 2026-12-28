@@ -329,7 +329,8 @@ function doGet(e) {
   const asignacion = filas ? leerAsignacion_(ctl.semana, filas) : null; // también provisional, con el plazo abierto
   const decidibles = asignacion ? leerDecidibles_(ctl.semana, filas) : null;
   const pedidas = asignacion ? leerPedidas_(ctl.semana, filas) : null;
-  const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver), registro: leerRegistro_(ver) } : null;
+  // pedidas: quién pidió cada casilla (también en semanas archivadas: los empates muestran siempre sus unidades)
+  const historico = ver ? { semana: ver, asignacion: ver === ctl.semana && asignacion ? asignacion : leerArchivo_(ver), registro: leerRegistro_(ver), pedidas: ver === ctl.semana && pedidas ? pedidas : pedidasDePeticiones_(ver) } : null;
   const registro = asignacion ? leerRegistro_(ctl.semana) : [];
   const texto = JSON.stringify({ ok: true, semana: ctl.semana, abierto: ctl.abierto, definitiva: ctl.definitiva, registro, peticion, asignacion, semanas: semanasArchivadas_(ctl), historico, decidibles, pedidas });
   if (cache && texto.length < 90000) { try { cache.put(llave, texto, 60); } catch (x) { /* sin caché */ } }
@@ -698,6 +699,13 @@ function leerDecidibles_(semana, filasYa) {
     if (f.resultado.indexOf("EMPATE: ") === 0) res[f.casilla] = f.resultado.slice(8).split(" / ");
     else if (f.resultado === "Uso libre" && f.sin) res[f.casilla] = f.sin.split(",").map((s) => s.trim()).filter(Boolean);
   }
+  return res;
+}
+
+/** {casilla: "B, C"} calculado de las peticiones guardadas de una semana (sirve también para semanas archivadas). */
+function pedidasDePeticiones_(semana) {
+  const res = {}, r = REGLAS.asignar(leerPeticiones_(semana));
+  for (const id of Object.keys(r.casillas)) if (r.casillas[id].pedidas.length) res[id] = r.casillas[id].pedidas.map(nombre_).join(", ");
   return res;
 }
 

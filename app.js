@@ -171,6 +171,14 @@
       b.setAttribute("aria-pressed", pedida ? "true" : "false");
       if (pedida) { b.append(bandera(est.cia)); b.setAttribute("aria-label", b.getAttribute("aria-label") + ", pedida"); }
       b.disabled = !puedePedir() && !pedida;
+      // Quién más la ha pedido (para negociar o compartir): se ve sin tocar la casilla
+      const otras = String((est.pedidas || {})[c.id] || "").split(/,\s*/).filter((x) => x && x !== est.cia);
+      if (otras.length) {
+        const o = el("span", "otras");
+        for (const x of otras) o.append(etiquetaUnidad(claveUnidad(x)));
+        b.append(o);
+        b.setAttribute("aria-label", b.getAttribute("aria-label") + ", también la pide " + otras.join(", "));
+      }
       b.onclick = () => alternar(c.id);
     };
     const cabeza = (h, d) => { const x = el("i", "cuenta" + ((n[d] || 0) >= lim ? " lleno" : ""), (n[d] || 0) + "/" + lim); h.append(x); };
@@ -234,7 +242,10 @@
     const a = vista.asignacion || {};
     const mia = est.unidad ? R.clave(est.unidad, est.cia) : "";
     const fechas = R.fechasSemana(vista.semana);
-    const dec = vista.actual && est.decidibles ? est.decidibles : {};
+    const dec0 = vista.actual && est.decidibles ? est.decidibles : {};
+    const ped = (vista.actual ? est.pedidas : vista.pedidas) || {};
+    // Candidatas de un empate: las del servidor o, si no llegan (histórico), quien pidió la casilla. Nunca «…» a secas.
+    const dec = new Proxy(dec0, { get: (o, id) => o[id] || (ped[id] ? String(ped[id]).split(/,\s*/).filter(Boolean) : undefined) });
     const ciclo = (cia) => a["CICLO-" + cia] ? R.CICLOS_LARGO[a["CICLO-" + cia]] || a["CICLO-" + cia] : "";
     const conCiclo = (cia) => { const f = etiquetaUnidad("GT-" + cia); const c = ciclo(cia); if (c) f.append(el("small", "ciclo", c)); return f; };
     const pinta = (b, c) => {
@@ -245,7 +256,7 @@
         if (c.tipo === "LIBRE") { b.classList.add("libre"); if (c.inst === "G") b.append(el("span", "rot", "Libre")); }
         else b.classList.add("vacia");
       }
-      else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) { const m = el("span", "mini"); m.append(bandera(x)); const cc = ciclo(x); if (cc) m.append(el("small", "ciclo", cc)); b.append(m); } if (!dec[c.id]) b.append(el("span", "rot", "…")); }
+      else if (r === "EMPATE") { b.classList.add("empate"); for (const x of dec[c.id] || []) { const m = el("span", "mini"); m.append(etiquetaUnidad(claveUnidad(x))); const cc = ciclo(x); if (cc) m.append(el("small", "ciclo", cc)); b.append(m); } if (!dec[c.id]) b.append(el("span", "rot", "Pendiente")); }
       else if (r.indexOf(",") > 0) {
         b.classList.add("varias");
         for (const u of unidades(r)) {
