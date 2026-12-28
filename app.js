@@ -235,7 +235,7 @@
     $("asig").hidden = !vista;
     $("editar").hidden = true;
     $("final").hidden = true;
-    if (!vista) { pintarBandeja(false); pintarRegistro(null); }
+    if (!vista) { pintarBandeja(false); pintarRegistro(null); pintarPrioridades(false); }
     document.querySelector("#bloque-asig .leyenda").hidden = !vista;
     $("bloque-asig").querySelector(".imprimir:not(#editar)").hidden = !vista;
     if (!vista) return;
@@ -332,6 +332,7 @@
     $("editar").setAttribute("aria-pressed", est.editar ? "true" : "false");
     $("editar").textContent = est.editar ? "Salir" : "Editar";
     pintarBandeja(est.editar && editable);
+    pintarPrioridades(true); // siempre a la izquierda de la tabla (Balú, 28-12-2026)
     pintarRegistro(editable ? vista.registro : null);
     const g = rejilla(fechas, pinta, null, pie, true);
     g.id = "asig";
@@ -526,10 +527,11 @@
       f.append(o);
       return f;
     };
-    p.replaceChildren(el("div", "pr-titulo", "Prioridades por ciclo"),
+    if (!p.dataset.iniciado) { p.open = matchMedia("(min-width: 900px)").matches; p.dataset.iniciado = "1"; }
+    $("prioridades-cuerpo").replaceChildren(
       ...R.VENTANAS.map((v) => fila(v.nombre, v.horas, v.id === "FIN" ? ["Support", "resto igual"] : R.PRIORIDAD[v.id].map((c) => R.CICLOS_LARGO[c]))),
       fila("Mismo ciclo", "rotación de esta semana", R.rotacion(semEd())),
-      el("div", "pr-nota", "Mismo ciclo: rotación semanal (la primera pasa al final cada semana). Es sencilla, igual para todos y se conoce de antemano. Cada desempate queda en «Cambios». Sin instalación: puedes darle una casilla libre ese día."));
+      el("div", "pr-nota", "La primera pasa al final cada semana. Cada desempate queda en «Cambios»."));
   }
 
   /** Para el menú de una casilla: a quién le toca por ciclo entre las que la pidieron. */
@@ -552,7 +554,6 @@
   }
 
   function pintarBandeja(ver) {
-    pintarPrioridades(ver);
     const b = $("bandeja");
     b.hidden = !ver;
     if (!ver) { b.replaceChildren(); return; }
